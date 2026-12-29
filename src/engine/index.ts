@@ -26,6 +26,7 @@ export {
   DEFAULT_OSRM_MAX_RETRIES,
   DEFAULT_CACHE_MAX_ENTRIES,
   DEFAULT_CACHE_TTL_MS,
+  DEFAULT_TRANSIENT_FAILURE_TTL_MS,
   OsrmLruTtlCache,
   clearOsrmCache,
   getDefaultOsrmCache,

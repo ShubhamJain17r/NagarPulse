@@ -53,6 +53,144 @@ interface FeasibilityFilterResult {
   assignable: NormalizedCluster[];
   unassigned: UnassignedCluster[];
   feasibilityViolations: number;
+  witnessAssignment: Map<string, string>;
+}
+
+const MAX_PACKING_NODES = 4000;
+
+function findFeasiblePacking(
+  items: NormalizedCluster[],
+  activeVehicles: VehicleSpec[],
+  initialRemainingCap: Map<string, number>
+): Map<string, string> | null {
+  if (items.length === 0) {
+    return new Map();
+  }
+
+  // Build eligible vehicle lists per item
+  const eligibleByItem = new Map<string, VehicleSpec[]>();
+  for (const item of items) {
+    const ranked = matchVehicleForCluster(item.cluster, activeVehicles);
+    eligibleByItem.set(item.cluster.id, ranked);
+  }
+
+  // 1. Fast MRV + Best-Fit greedy attempt
+  {
+    const remCap = new Map(initialRemainingCap);
+    const packing = new Map<string, string>();
+    const ordered = [...items].sort((a, b) => {
+      const eligA = (eligibleByItem.get(a.cluster.id) ?? []).filter(
+        (v) => (remCap.get(v.id) ?? 0) >= a.demandUnits
+      ).length;
+      const eligB = (eligibleByItem.get(b.cluster.id) ?? []).filter(
+        (v) => (remCap.get(v.id) ?? 0) >= b.demandUnits
+      ).length;
+      if (eligA !== eligB) return eligA - eligB;
+      if (b.demandUnits !== a.demandUnits) return b.demandUnits - a.demandUnits;
+      return a.cluster.id.localeCompare(b.cluster.id);
+    });
+
+    let greedyOk = true;
+    for (const item of ordered) {
+      const candidates = (eligibleByItem.get(item.cluster.id) ?? [])
+        .filter((v) => (remCap.get(v.id) ?? 0) >= item.demandUnits)
+        .sort((a, b) => {
+          const slackA = (remCap.get(a.id) ?? 0) - item.demandUnits;
+          const slackB = (remCap.get(b.id) ?? 0) - item.demandUnits;
+          if (slackA !== slackB) return slackA - slackB;
+          return 0;
+        });
+
+      if (candidates.length === 0) {
+        greedyOk = false;
+        break;
+      }
+      const chosen = candidates[0];
+      remCap.set(chosen.id, (remCap.get(chosen.id) ?? 0) - item.demandUnits);
+      packing.set(item.cluster.id, chosen.id);
+    }
+
+    if (greedyOk) {
+      return packing;
+    }
+  }
+
+  // 2. Bounded MRV backtracking for fragmented capacity or heterogeneous capabilities
+  const remCap = new Map(initialRemainingCap);
+  const packing = new Map<string, string>();
+  const placed = new Set<string>();
+  let nodesVisited = 0;
+
+  // Quick total capacity check
+  let totalRemCap = 0;
+  for (const v of activeVehicles) {
+    totalRemCap += remCap.get(v.id) ?? 0;
+  }
+  const totalDemand = items.reduce((s, it) => s + it.demandUnits, 0);
+  if (totalDemand > totalRemCap) {
+    return null;
+  }
+
+  const backtrack = (): boolean => {
+    if (placed.size === items.length) {
+      return true;
+    }
+    if (nodesVisited >= MAX_PACKING_NODES) {
+      return false;
+    }
+    nodesVisited += 1;
+
+    // Pick unplaced item with fewest currently feasible vehicles (MRV)
+    let nextItem: NormalizedCluster | null = null;
+    let nextCandidates: VehicleSpec[] = [];
+
+    for (const item of items) {
+      if (placed.has(item.cluster.id)) continue;
+      const feasible = (eligibleByItem.get(item.cluster.id) ?? []).filter(
+        (v) => (remCap.get(v.id) ?? 0) >= item.demandUnits
+      );
+      if (feasible.length === 0) {
+        return false; // Domain wipeout
+      }
+      if (
+        nextItem === null ||
+        feasible.length < nextCandidates.length ||
+        (feasible.length === nextCandidates.length && item.demandUnits > nextItem.demandUnits)
+      ) {
+        nextItem = item;
+        nextCandidates = feasible;
+        if (feasible.length === 1) break;
+      }
+    }
+
+    if (!nextItem) return true;
+
+    // Try best-fit order (tightest slack first to reduce fragmentation)
+    const sortedCandidates = [...nextCandidates].sort((a, b) => {
+      const slackA = (remCap.get(a.id) ?? 0) - nextItem!.demandUnits;
+      const slackB = (remCap.get(b.id) ?? 0) - nextItem!.demandUnits;
+      if (slackA !== slackB) return slackA - slackB;
+      return 0;
+    });
+
+    placed.add(nextItem.cluster.id);
+    for (const v of sortedCandidates) {
+      const prevCap = remCap.get(v.id) ?? 0;
+      remCap.set(v.id, prevCap - nextItem.demandUnits);
+      packing.set(nextItem.cluster.id, v.id);
+
+      if (backtrack()) {
+        return true;
+      }
+
+      packing.delete(nextItem.cluster.id);
+      remCap.set(v.id, prevCap);
+    }
+    placed.delete(nextItem.cluster.id);
+    return false;
+  };
+
+  return backtrack() ? packing : null;
 }
 
 function getClusterPriority(cluster: ClusterResult): number {
@@ -66,6 +204,7 @@ function getClusterPriority(cluster: ClusterResult): number {
 /**
  * Shared feasibility pre-filter used by BOTH FIFO baseline and Optimized solver
  * so both algorithms operate on the exact same assignable cluster set.
+ * Returns a verified feasible `witnessAssignment` (`clusterId -> vehicleId`).
  */
 export function filterAssignableClusters(
   clusters: ClusterResult[],
@@ -119,38 +258,58 @@ export function filterAssignableClusters(
     candidatePool.push({ cluster, priorityScore, demandUnits });
   }
 
-  // Reserve fleet capacity sequentially in FIFO order so every assignable cluster
-  // is guaranteed to fit in BOTH the FIFO baseline and the Optimized solver.
+  // Reserve fleet capacity with repacking support so every assignable cluster
+  // has a verified feasible packing (`witnessAssignment`).
+  const baseCapacity = new Map<string, number>();
   const remainingCapacity = new Map<string, number>();
   for (const v of activeVehicles) {
+    baseCapacity.set(v.id, v.capacityUnits);
     remainingCapacity.set(v.id, v.capacityUnits);
   }
 
   const assignable: NormalizedCluster[] = [];
+  let witnessAssignment = new Map<string, string>();
+
   for (const item of candidatePool) {
     const rankedVehicles = matchVehicleForCluster(item.cluster, activeVehicles);
     const chosen = rankedVehicles.find(
       (v) => (remainingCapacity.get(v.id) ?? 0) >= item.demandUnits
     );
 
-    if (!chosen) {
-      feasibilityViolations += 1;
-      unassigned.push({
-        clusterId: item.cluster.id,
-        category: item.cluster.category,
-        demandUnits: item.demandUnits,
-        priorityScore: item.priorityScore,
-        reason: 'CAPACITY_EXCEEDED',
-        detail: `Remaining capable fleet capacity exhausted before cluster "${item.cluster.id}" (${item.demandUnits} units).`,
-      });
+    if (chosen) {
+      remainingCapacity.set(chosen.id, (remainingCapacity.get(chosen.id) ?? 0) - item.demandUnits);
+      witnessAssignment.set(item.cluster.id, chosen.id);
+      assignable.push(item);
       continue;
     }
 
-    remainingCapacity.set(chosen.id, (remainingCapacity.get(chosen.id) ?? 0) - item.demandUnits);
-    assignable.push(item);
+    // Greedy hit fragmentation/capability conflict — attempt global repacking
+    const repacked = findFeasiblePacking([...assignable, item], activeVehicles, baseCapacity);
+    if (repacked) {
+      assignable.push(item);
+      witnessAssignment = repacked;
+      for (const v of activeVehicles) {
+        remainingCapacity.set(v.id, v.capacityUnits);
+      }
+      for (const committed of assignable) {
+        const vid = repacked.get(committed.cluster.id)!;
+        remainingCapacity.set(vid, (remainingCapacity.get(vid) ?? 0) - committed.demandUnits);
+      }
+      continue;
+    }
+
+    feasibilityViolations += 1;
+    unassigned.push({
+      clusterId: item.cluster.id,
+      category: item.cluster.category,
+      demandUnits: item.demandUnits,
+      priorityScore: item.priorityScore,
+      reason: 'CAPACITY_EXCEEDED',
+      detail: `Remaining capable fleet capacity exhausted before cluster "${item.cluster.id}" (${item.demandUnits} units).`,
+    });
   }
 
-  return { assignable, unassigned, feasibilityViolations };
+  return { assignable, unassigned, feasibilityViolations, witnessAssignment };
 }
 
 interface PairwiseMetrics {
@@ -234,6 +393,7 @@ interface EvaluatedRoutes {
   totalDurationMin: number;
   urgencyWeightedDelay: number;
   compositeCost: number;
+  servedCount: number;
 }
 
 function evaluateVehicleAssignment(
@@ -356,6 +516,7 @@ function evaluatePlan(
   let totalDistanceKm = 0;
   let totalDurationMin = 0;
   let urgencyWeightedDelay = 0;
+  let servedCount = 0;
 
   for (const v of vehicles) {
     const items = assignment.get(v.id) ?? [];
@@ -365,6 +526,7 @@ function evaluatePlan(
     totalDistanceKm += routePlan.totalDistanceKm;
     totalDurationMin += routePlan.totalDurationMin;
     urgencyWeightedDelay += routeDelay;
+    servedCount += routePlan.stops.length;
   }
 
   const compositeCost = totalDistanceKm + URGENCY_DELAY_WEIGHT * urgencyWeightedDelay;
@@ -374,6 +536,7 @@ function evaluatePlan(
     totalDurationMin,
     urgencyWeightedDelay,
     compositeCost,
+    servedCount,
   };
 }
 
@@ -387,10 +550,37 @@ function cloneAssignment(
   return copy;
 }
 
+function materializeFromWitness(
+  orderedItems: NormalizedCluster[],
+  vehicles: VehicleSpec[],
+  witnessAssignment: Map<string, string>
+): Map<string, NormalizedCluster[]> {
+  const assignment = new Map<string, NormalizedCluster[]>();
+  for (const v of vehicles) {
+    assignment.set(v.id, []);
+  }
+  for (const item of orderedItems) {
+    const vid = witnessAssignment.get(item.cluster.id);
+    if (vid && assignment.has(vid)) {
+      assignment.get(vid)!.push(item);
+    }
+  }
+  return assignment;
+}
+
+function countAssignedItems(assignment: Map<string, NormalizedCluster[]>): number {
+  let count = 0;
+  for (const list of assignment.values()) {
+    count += list.length;
+  }
+  return count;
+}
+
 function buildFifoAssignment(
   assignable: NormalizedCluster[],
   vehicles: VehicleSpec[],
-  metrics: PairwiseMetrics
+  metrics: PairwiseMetrics,
+  witnessAssignment: Map<string, string>
 ): Map<string, NormalizedCluster[]> {
   const assignment = new Map<string, NormalizedCluster[]>();
   const activeVehicles = vehicles.filter((v) => v.status !== 'maintenance');
@@ -409,7 +599,9 @@ function buildFifoAssignment(
     (a, b) => a.cluster.oldestCreatedAtMs - b.cluster.oldestCreatedAtMs || a.cluster.id.localeCompare(b.cluster.id)
   );
 
-  for (const item of fifoQueue) {
+  for (let idx = 0; idx < fifoQueue.length; idx += 1) {
+    const item = fifoQueue[idx];
+    const remainingItems = fifoQueue.slice(idx + 1);
     const eligible = matchVehicleForCluster(item.cluster, activeVehicles).filter(
       (v) => (remainingCap.get(v.id) ?? 0) >= item.demandUnits
     );
@@ -423,7 +615,23 @@ function buildFifoAssignment(
       return 0;
     });
 
-    const chosen = eligible[0];
+    // Pick first eligible vehicle that preserves feasibility of all remaining assignable items
+    let chosen: VehicleSpec | undefined;
+    for (const candidate of eligible) {
+      const prevCap = remainingCap.get(candidate.id) ?? 0;
+      remainingCap.set(candidate.id, prevCap - item.demandUnits);
+      const feasible =
+        remainingItems.length === 0 ||
+        findFeasiblePacking(remainingItems, activeVehicles, remainingCap) !== null;
+      remainingCap.set(candidate.id, prevCap);
+      if (feasible) {
+        chosen = candidate;
+        break;
+      }
+    }
+
+    if (!chosen) continue;
+
     const currentList = assignment.get(chosen.id)!;
     const prevCoord: Coordinate =
       currentList.length === 0
@@ -447,6 +655,11 @@ function buildFifoAssignment(
     currentList.push(item);
     remainingCap.set(chosen.id, (remainingCap.get(chosen.id) ?? 0) - item.demandUnits);
     endTimeMin.set(chosen.id, (endTimeMin.get(chosen.id) ?? 0) + legDur + STOP_SERVICE_DURATION_MIN);
+  }
+
+  // Guarantee 100% coverage of assignable clusters via verified witness fallback
+  if (countAssignedItems(assignment) < assignable.length) {
+    return materializeFromWitness(fifoQueue, vehicles, witnessAssignment);
   }
 
   return assignment;
@@ -554,7 +767,8 @@ function buildClarkeWrightVehicleRoute(
 function buildPrioritySeedAssignment(
   assignable: NormalizedCluster[],
   vehicles: VehicleSpec[],
-  metrics: PairwiseMetrics
+  metrics: PairwiseMetrics,
+  witnessAssignment: Map<string, string>
 ): Map<string, NormalizedCluster[]> {
   const assignment = new Map<string, NormalizedCluster[]>();
   const activeVehicles = vehicles.filter((v) => v.status !== 'maintenance');
@@ -574,18 +788,29 @@ function buildPrioritySeedAssignment(
       a.cluster.id.localeCompare(b.cluster.id)
   );
 
-  for (const item of prioritized) {
+  for (let idx = 0; idx < prioritized.length; idx += 1) {
+    const item = prioritized[idx];
+    const remainingItems = prioritized.slice(idx + 1);
     const eligible = matchVehicleForCluster(item.cluster, activeVehicles).filter(
       (v) => (remainingCap.get(v.id) ?? 0) >= item.demandUnits
     );
     if (eligible.length === 0) continue;
 
-    // Pick insertion that minimizes marginal composite cost across eligible vehicles
-    let bestVehicle = eligible[0];
+    // Pick insertion that minimizes marginal composite cost while preserving
+    // feasibility of all remaining assignable items
+    let bestVehicle: VehicleSpec | null = null;
     let bestPos = 0;
     let bestDelta = Number.POSITIVE_INFINITY;
 
     for (const v of eligible) {
+      const prevCap = remainingCap.get(v.id) ?? 0;
+      remainingCap.set(v.id, prevCap - item.demandUnits);
+      const feasible =
+        remainingItems.length === 0 ||
+        findFeasiblePacking(remainingItems, activeVehicles, remainingCap) !== null;
+      remainingCap.set(v.id, prevCap);
+      if (!feasible) continue;
+
       const curr = assignment.get(v.id)!;
       const baseEval = evaluateVehicleAssignment(v, curr, metrics);
       const baseCost = baseEval.totalDistanceKm + URGENCY_DELAY_WEIGHT * baseEval.urgencyWeightedDelay;
@@ -603,9 +828,16 @@ function buildPrioritySeedAssignment(
       }
     }
 
+    if (!bestVehicle) continue;
+
     const list = assignment.get(bestVehicle.id)!;
     list.splice(bestPos, 0, item);
     remainingCap.set(bestVehicle.id, (remainingCap.get(bestVehicle.id) ?? 0) - item.demandUnits);
+  }
+
+  // Guarantee 100% coverage of assignable clusters via verified witness fallback
+  if (countAssignedItems(assignment) < assignable.length) {
+    return materializeFromWitness(prioritized, vehicles, witnessAssignment);
   }
 
   return assignment;
@@ -805,10 +1037,8 @@ export function solveDispatch(
   const maxIterations = options.maxIterations ?? 40;
   const cityCode = options.cityCode ?? 'ALL';
 
-  const { assignable, unassigned, feasibilityViolations } = filterAssignableClusters(
-    clusters,
-    vehicles
-  );
+  const { assignable, unassigned, feasibilityViolations, witnessAssignment } =
+    filterAssignableClusters(clusters, vehicles);
 
   const metrics = createPairwiseMetrics(
     vehicles,
@@ -819,12 +1049,22 @@ export function solveDispatch(
   );
 
   // 1. FIFO Baseline
-  const fifoAssignment = buildFifoAssignment(assignable, vehicles, metrics);
+  const fifoAssignment = buildFifoAssignment(
+    assignable,
+    vehicles,
+    metrics,
+    witnessAssignment
+  );
   const baselineEval = evaluatePlan(vehicles, fifoAssignment, metrics);
 
   // 2. Clarke-Wright Savings + Priority-Seeded Candidates + Relocate + Urgency-Aware 2-Opt
   const activeVehicles = vehicles.filter((v) => v.status !== 'maintenance');
-  const prioritySeed = buildPrioritySeedAssignment(assignable, vehicles, metrics);
+  const prioritySeed = buildPrioritySeedAssignment(
+    assignable,
+    vehicles,
+    metrics,
+    witnessAssignment
+  );
 
   // Run Clarke-Wright per vehicle on prioritySeed and on FIFO seed
   let totalSavingsPairs = 0;
@@ -848,12 +1088,23 @@ export function solveDispatch(
   const eval1 = evaluatePlan(vehicles, opt1.assignment, metrics);
   const eval2 = evaluatePlan(vehicles, opt2.assignment, metrics);
 
-  let bestOptEval = eval1.compositeCost <= eval2.compositeCost ? eval1 : eval2;
-  const chosenStats = eval1.compositeCost <= eval2.compositeCost ? opt1 : opt2;
+  const isBetterEvaluation = (a: EvaluatedRoutes, b: EvaluatedRoutes): boolean => {
+    if (a.servedCount !== b.servedCount) {
+      return a.servedCount > b.servedCount;
+    }
+    return a.compositeCost <= b.compositeCost;
+  };
 
-  // 3. Mathematical dominance floor against FIFO
+  let bestOptEval = isBetterEvaluation(eval1, eval2) ? eval1 : eval2;
+  const chosenStats = isBetterEvaluation(eval1, eval2) ? opt1 : opt2;
+
+  // 3. Mathematical dominance floor against FIFO (enforcing coverage parity)
   let fifoFloorApplied = false;
-  if (bestOptEval.compositeCost > baselineEval.compositeCost) {
+  if (
+    bestOptEval.servedCount < baselineEval.servedCount ||
+    (bestOptEval.servedCount === baselineEval.servedCount &&
+      bestOptEval.compositeCost > baselineEval.compositeCost)
+  ) {
     bestOptEval = baselineEval;
     fifoFloorApplied = true;
   }

@@ -7,6 +7,7 @@ export const DEFAULT_OSRM_TIMEOUT_MS = 2500;
 export const DEFAULT_OSRM_MAX_RETRIES = 2;
 export const DEFAULT_CACHE_MAX_ENTRIES = 200;
 export const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
+export const DEFAULT_TRANSIENT_FAILURE_TTL_MS = 15_000;
 
 export interface RoutingLeg {
   fromIndex: number;
@@ -52,6 +53,7 @@ export interface OsrmRequestOptions {
   cache?: OsrmLruTtlCache;
   nowMs?: () => number;
   disableNetwork?: boolean;
+  transientFailureTtlMs?: number;
 }
 
 interface CacheEntry<T> {
@@ -89,7 +91,12 @@ export class OsrmLruTtlCache {
     return entry.value as T;
   }
 
-  set<T>(key: string, value: T, nowMs: number = Date.now()): void {
+  set<T>(
+    key: string,
+    value: T,
+    nowMs: number = Date.now(),
+    ttlMsOverride?: number
+  ): void {
     if (this.store.has(key)) {
       this.store.delete(key);
     } else if (this.store.size >= this.maxEntries) {
@@ -98,9 +105,13 @@ export class OsrmLruTtlCache {
         this.store.delete(oldestKey);
       }
     }
+    const effectiveTtl =
+      ttlMsOverride !== undefined
+        ? Math.max(1, Math.min(this.ttlMs, ttlMsOverride))
+        : this.ttlMs;
     this.store.set(key, {
       value,
-      expiresAtMs: nowMs + this.ttlMs,
+      expiresAtMs: nowMs + effectiveTtl,
     });
   }
 
@@ -190,6 +201,13 @@ class HttpStatusError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+function isTransientOsrmError(err: unknown): boolean {
+  if (err instanceof HttpStatusError) {
+    return err.status >= 500;
+  }
+  return true;
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -499,7 +517,10 @@ export async function getDistanceMatrixAndRoutes(
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'OSRM request failed';
     const fallback = buildFallbackMatrixResult(waypoints, circuityFactor, speedKmh, reason);
-    cache.set(cacheKey, fallback, nowFn());
+    const negativeTtl = isTransientOsrmError(err)
+      ? Math.min(cache.ttlMs, options.transientFailureTtlMs ?? DEFAULT_TRANSIENT_FAILURE_TTL_MS)
+      : undefined;
+    cache.set(cacheKey, fallback, nowFn(), negativeTtl);
     return fallback;
   }
 }
@@ -660,7 +681,10 @@ export async function getRoutePolyline(
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'OSRM route request failed';
     const fallback = fallbackBuild(reason);
-    cache.set(cacheKey, fallback, nowFn());
+    const negativeTtl = isTransientOsrmError(err)
+      ? Math.min(cache.ttlMs, options.transientFailureTtlMs ?? DEFAULT_TRANSIENT_FAILURE_TTL_MS)
+      : undefined;
+    cache.set(cacheKey, fallback, nowFn(), negativeTtl);
     return fallback;
   }
 }
