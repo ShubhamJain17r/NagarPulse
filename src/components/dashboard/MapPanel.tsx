@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import { Deck, MapView } from '@deck.gl/core';
 import { PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { Layers, MapPin, Navigation, Route, Truck } from 'lucide-react';
@@ -162,7 +162,7 @@ function Fallback2DSvgMap({
         <rect width="800" height="440" fill="#0b1220" />
         {layers.hotspots &&
           clusters.map((cluster) => {
-            const ring = cluster.boundaryPolygon?.[0]?.[0];
+            const ring = cluster.boundaryPolygon?.[0];
             if (!ring || ring.length === 0) return null;
             const pts = ring
               .map(([pLng, pLat]) => project(pLat, pLng).join(','))
@@ -283,11 +283,11 @@ function MapPanelInner({
     const built = [];
 
     if (layers.hotspots) {
-      const polygonData = clusters.flatMap((cluster) => {
-        const rings = cluster.boundaryPolygon?.[0] ?? [];
-        if (rings.length === 0) return [];
-        return [{ cluster, polygon: rings }];
-      });
+      const polygonData = clusters.flatMap((cluster) =>
+        (cluster.boundaryPolygon ?? [])
+          .filter((ring) => ring.length >= 3)
+          .map((ring) => ({ cluster, polygon: ring }))
+      );
 
       built.push(
         new PolygonLayer<{ cluster: ClusterDto; polygon: [number, number][] }>({
@@ -380,7 +380,6 @@ function MapPanelInner({
   }, [clusters, incidents, dispatch, simulationFrame, layers]);
 
   const deckLayersRef = useRef(deckLayers);
-  deckLayersRef.current = deckLayers;
 
   // Initialize MapLibre + Deck on mount
   useEffect(() => {
@@ -445,7 +444,7 @@ function MapPanelInner({
       map.on('move', syncDeckView);
       map.on('resize', syncDeckView);
 
-      map.on('click', (event) => {
+      map.on('click', (event: maplibregl.MapMouseEvent) => {
         if (!deck) return;
         try {
           const picked = deck.pickObject({
@@ -491,6 +490,7 @@ function MapPanelInner({
 
   // Update deck layers when props/toggles change
   useEffect(() => {
+    deckLayersRef.current = deckLayers;
     if (deckRef.current) {
       deckRef.current.setProps({ layers: deckLayers });
     }
