@@ -93,16 +93,16 @@ function deriveClusterStatus(incidents: IncidentInput[]): ClusterStatus {
 }
 
 export function shouldMergeIncidents(
-  a: IncidentInput & { resolvedH3: string; ring1Set: Set<string> },
-  b: IncidentInput & { resolvedH3: string; ring1Set: Set<string> }
+  a: { inc: IncidentInput; resolvedH3: string; ring1Set: Set<string> },
+  b: { inc: IncidentInput; resolvedH3: string; ring1Set: Set<string> }
 ): boolean {
   // Signal 2: Category compatibility (exact match)
-  if (!areCategoriesCompatible(a.category, b.category)) {
+  if (!areCategoriesCompatible(a.inc.category, b.inc.category)) {
     return false;
   }
 
   // Signal 3: Temporal window (<= 72 hours)
-  if (Math.abs(a.createdAtMs - b.createdAtMs) > MAX_CLUSTER_TIME_WINDOW_MS) {
+  if (Math.abs(a.inc.createdAtMs - b.inc.createdAtMs) > MAX_CLUSTER_TIME_WINDOW_MS) {
     return false;
   }
 
@@ -111,7 +111,7 @@ export function shouldMergeIncidents(
     return false;
   }
 
-  const distance = haversineMeters(a.lat, a.lng, b.lat, b.lng);
+  const distance = haversineMeters(a.inc.lat, a.inc.lng, b.inc.lat, b.inc.lng);
   return distance <= MAX_CLUSTER_DISTANCE_METERS;
 }
 
@@ -133,11 +133,11 @@ export function clusterIncidents(incidents: IncidentInput[]): ClusterResult[] {
   );
 
   const enriched = sorted.map((inc) => {
-    const resolvedH3 = inc.h3Index && inc.h3Index.length > 0 ? inc.h3Index : toH3Res8(inc.lat, inc.lng);
+    const resolvedH3 =
+      inc.h3Index && inc.h3Index.length > 0 ? inc.h3Index : toH3Res8(inc.lat, inc.lng);
     const ring1Set = new Set(getH3Ring1(resolvedH3));
     return {
-      ...inc,
-      h3Index: resolvedH3,
+      inc: { ...inc, h3Index: resolvedH3 },
       resolvedH3,
       ring1Set,
     };
@@ -170,24 +170,24 @@ export function clusterIncidents(incidents: IncidentInput[]): ClusterResult[] {
     const uniqueCells = Array.from(new Set(cells)).sort();
     const modeCell = selectModeCell(cells);
 
-    const sumLat = members.reduce((acc, m) => acc + m.lat, 0);
-    const sumLng = members.reduce((acc, m) => acc + m.lng, 0);
+    const sumLat = members.reduce((acc, m) => acc + m.inc.lat, 0);
+    const sumLng = members.reduce((acc, m) => acc + m.inc.lng, 0);
     const centerLat = sumLat / members.length;
     const centerLng = sumLng / members.length;
 
-    let oldestCreatedAtMs = members[0].createdAtMs;
-    let newestCreatedAtMs = members[0].createdAtMs;
-    let maxSeverity: SeverityLevel = members[0].severity;
+    let oldestCreatedAtMs = members[0].inc.createdAtMs;
+    let newestCreatedAtMs = members[0].inc.createdAtMs;
+    let maxSeverity: SeverityLevel = members[0].inc.severity;
 
     for (const m of members) {
-      if (m.createdAtMs < oldestCreatedAtMs) oldestCreatedAtMs = m.createdAtMs;
-      if (m.createdAtMs > newestCreatedAtMs) newestCreatedAtMs = m.createdAtMs;
-      if (SEVERITY_RANK[m.severity] > SEVERITY_RANK[maxSeverity]) {
-        maxSeverity = m.severity;
+      if (m.inc.createdAtMs < oldestCreatedAtMs) oldestCreatedAtMs = m.inc.createdAtMs;
+      if (m.inc.createdAtMs > newestCreatedAtMs) newestCreatedAtMs = m.inc.createdAtMs;
+      if (SEVERITY_RANK[m.inc.severity] > SEVERITY_RANK[maxSeverity]) {
+        maxSeverity = m.inc.severity;
       }
     }
 
-    const first = members[0];
+    const first = members[0].inc;
     const clusterId = `cls_${first.cityCode.toLowerCase()}_${modeCell}_${first.category}_${first.id}`;
 
     clusters.push({
@@ -199,13 +199,13 @@ export function clusterIncidents(incidents: IncidentInput[]): ClusterResult[] {
       centerLat,
       centerLng,
       boundaryPolygon: getCellsUnionPolygonLngLat(uniqueCells),
-      incidentIds: members.map((m) => m.id),
-      incidents: members.map(({ resolvedH3: _r, ring1Set: _s, ...inc }) => inc),
+      incidentIds: members.map((m) => m.inc.id),
+      incidents: members.map((m) => m.inc),
       corroborationCount: members.length,
       oldestCreatedAtMs,
       newestCreatedAtMs,
       maxSeverity,
-      status: deriveClusterStatus(members),
+      status: deriveClusterStatus(members.map((m) => m.inc)),
     });
   }
 
