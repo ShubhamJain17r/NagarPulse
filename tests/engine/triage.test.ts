@@ -89,16 +89,16 @@ describe('Triage Engine — Gemini Interactions API & Automatic Fallbacks', () =
         addressLabel: 'Hazratganj, Lucknow',
         imageBase64: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4',
       },
-      { client: mockClient, apiKey: 'test-key', model: 'gemini-helium' }
+      { client: mockClient, apiKey: 'test-key', model: 'gemini-3.5-flash-lite' }
     );
 
     expect(result.classificationSource).toBe('gemini');
-    expect(result.model).toBe('gemini-helium');
+    expect(result.model).toBe('gemini-3.5-flash-lite');
     expect(result.triage).toEqual(VALID_GEMINI_PAYLOAD);
 
     expect(capturedArgs).toBeDefined();
     expect(capturedArgs?.store).toBe(false);
-    expect(capturedArgs?.model).toBe('gemini-helium');
+    expect(capturedArgs?.model).toBe('gemini-3.5-flash-lite');
     const inputBlocks = capturedArgs?.input as Array<Record<string, unknown>>;
     expect(inputBlocks).toHaveLength(2);
     expect(inputBlocks[1]).toEqual({

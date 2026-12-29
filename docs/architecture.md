@@ -305,7 +305,7 @@ $$P = \min\Big(100,\; S_{\text{sev}} + S_{\text{corr}} + S_{\text{zone}} + S_{\t
 4. **OSRM & UP Circuity Fallback (`src/engine/routing/osrm.ts`):** Queries `${OSRM_BASE_URL}/table/v1/driving/` with strict `lng,lat` coordinates, `200`-entry / `15 min` LRU+TTL cache, `2500 ms` timeout, and up to `2` retries on 5xx/network errors. When OSRM is unconfigured or returns `NoRoute`, falls back per-leg using $d_{\text{approx}} = 1.32 \cdot d_{\text{haversine}}$ at $28\text{ km/h}$ (`routingSource: 'approximate-fallback'`).
 
 ### 5.4 Gemini AI Triage, Local Fallback & Human Override (`src/engine/triage/`)
-- **Primary (`gemini.ts`):** Calls `@google/genai` `client.interactions.create` (`model: gemini-helium`, `store: false`) with sanitized JSON Schema (`$schema`/`$id`/`definitions` stripped) and raw base64 image payload (`data:<mime>;base64,` prefix stripped), validated through `TriageOutputSchema` (Zod).
+- **Primary (`gemini.ts`):** Calls `@google/genai` `client.interactions.create` (`model: gemini-3.5-flash-lite`, `store: false`) with sanitized JSON Schema (`$schema`/`$id`/`definitions` stripped) and raw base64 image payload (`data:<mime>;base64,` prefix stripped), validated through `TriageOutputSchema` (Zod).
 - **Fallback (`fallback.ts`):** On missing `GEMINI_API_KEY`, timeout (`8000 ms`), HTTP `429`/`5xx`, or malformed output, `classifyIncidentFallback` runs deterministic bilingual keyword rules (Devanagari Hindi, Hinglish, English) plus sensitive-zone detection (`near_hospital`, `near_school`, `near_transit_hub`, `near_panchayat_bhavan`), returning `classificationSource: 'local-fallback'`.
 - **Authority & Override (`validation.ts`, `override.ts`):** Citizen submissions cannot specify severity or urgency (`CreateIncidentSchema` strips them). Authenticated operators override category/severity/urgency via `POST /api/incidents/[id]/verify`, recording an immutable `triage_overridden` entry in `audit_logs` with `classificationSource: 'human-override'`.
 
@@ -393,7 +393,7 @@ Set the following environment variables on Vercel or Google Cloud Run:
 - `SESSION_SECRET`: Cryptographically random secret (`>= 16` characters; production fails closed if unset unless `ALLOW_DEMO_SESSION_SECRET=true`).
 - `OPERATOR_CREDENTIALS_JSON`: Production JSON array of `{ username, password, role, name }` replacing demo defaults.
 - `GEMINI_API_KEY` (optional): Google AI Studio / Gemini API key for live multimodal triage.
-- `GEMINI_MODEL` (optional): Defaults to `gemini-helium`.
+- `GEMINI_MODEL` (optional): Defaults to `gemini-3.5-flash-lite`.
 - `OSRM_BASE_URL` (optional): Self-hosted Uttar Pradesh OSRM instance URL (e.g., `https://osrm-up.example.com`).
 - `AUTO_SEED_DEMO` (optional): Set to `false` in non-demo production if you run migrations/seeds explicitly.
 
@@ -410,6 +410,6 @@ npm ci && npm run build
 gcloud run deploy nagarpulse-up \
   --source . \
   --region asia-south1 \
-  --set-env-vars "NODE_ENV=production,GEMINI_MODEL=gemini-helium"
+  --set-env-vars "NODE_ENV=production,GEMINI_MODEL=gemini-3.5-flash-lite"
 ```
 > **Note:** On Cloud Run, set `--max-instances=1` (or back rate-limiter/SSE bus with Redis) if strict single-instance in-memory SSE fan-out is desired, or swap `src/lib/sse-bus.ts` / `rate-limit.ts` to Redis for multi-instance horizontal scaling.

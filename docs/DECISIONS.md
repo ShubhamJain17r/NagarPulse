@@ -81,7 +81,7 @@ Requirement **R3** requires multimodal Gemini classification via the official Go
 
 ### Decision
 In `src/engine/triage/gemini.ts`, `src/engine/triage/schema.ts`, `src/engine/triage/fallback.ts`, and `src/engine/triage/override.ts`:
-- Use `@google/genai` (`^3.12.0`) `client.interactions.create(...)` with `store: false`, `DEFAULT_GEMINI_MODEL = 'gemini-helium'` (configurable via `GEMINI_MODEL`), and `8000ms` timeout.
+- Use `@google/genai` (`^3.12.0`) `client.interactions.create(...)` with `store: false`, `DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'` (configurable via `GEMINI_MODEL`), and `8000ms` timeout.
 - Strip `$schema`, `$id`, and `definitions` from `zodToJsonSchema(TriageOutputSchema, { target: 'jsonSchema7' })` before sending `response_format.schema`, and strip `data:<mime>;base64,` prefixes before sending image blocks.
 - Parse outputs strictly via `TriageOutputSchema.parse(...)`.
 - On missing key, timeout, HTTP 429/5xx, or validation error, delegate automatically to `classifyIncidentFallback` (Devanagari Hindi, Hinglish, and English keyword + sensitive-zone heuristics) and tag `classificationSource: 'local-fallback'`.

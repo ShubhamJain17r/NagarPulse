@@ -79,7 +79,7 @@ export NO_PROXY=localhost,127.0.0.1
 | `DATABASE_URL` | Optional | `.data/pglite` (or `memory://` in tests) | PostgreSQL / Neon connection string |
 | `PGLITE_DATA_DIR` | Optional | `.data/pglite` | Custom local directory for embedded PGlite |
 | `GEMINI_API_KEY` | Optional | Bilingual rule-based `local-fallback` | Google AI API key for `@google/genai` Interactions API |
-| `GEMINI_MODEL` | Optional | `gemini-helium` | Gemini model ID passed to `interactions.create` |
+| `GEMINI_MODEL` | Optional | `gemini-3.5-flash-lite` | Gemini model ID passed to `interactions.create` |
 | `OSRM_BASE_URL` | Optional | Haversine $\times 1.32$ circuity at `28 km/h` | OSRM driving router base URL |
 | `SESSION_SECRET` | Prod only | Dev deterministic demo secret | HMAC-SHA256 cookie secret (`>= 16` chars in prod) |
 | `ALLOW_DEMO_SESSION_SECRET` | Optional | `false` | Set `true` only for demo prod builds without `SESSION_SECRET` |

@@ -3,7 +3,7 @@ import { TriageInput, TriageResult } from '../types';
 import { TriageOutputSchema, getTriageJsonSchema } from './schema';
 import { classifyIncidentFallback } from './fallback';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_GEMINI_TIMEOUT_MS = 8000;
 
 const TRIAGE_SYSTEM_INSTRUCTION = [
