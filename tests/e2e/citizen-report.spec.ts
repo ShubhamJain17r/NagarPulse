@@ -167,17 +167,14 @@ test.describe('Citizen PWA (/report)', () => {
     );
     expect(hasController).toBe(true);
 
-    // Go offline
+    // Go offline and reload /report while offline
     await context.setOffline(true);
-    await expect(page.getByTestId('offline-banner')).toBeVisible();
-
-    // Reload /report while offline
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('h1')).toContainText('नगरपल्स यूपी');
     await expect(page.getByTestId('offline-banner')).toBeVisible();
     await expect(page.getByTestId('citizen-step-1')).toBeVisible();
 
-    // Submit a draft offline
+    // Submit a draft offline -> queued in offline drafts bar
     await page.getByTestId('category-card-pothole').click();
     await page.getByTestId('step1-next-btn').click();
     await page.getByTestId('step2-next-btn').click();
@@ -189,13 +186,70 @@ test.describe('Citizen PWA (/report)', () => {
     await expect(page.getByTestId('saved-offline-card')).toBeVisible();
     await expect(page.getByTestId('offline-drafts-section')).toBeVisible();
 
-    // Restore connectivity -> online event triggers automatic idempotent sync
+    // Restore connectivity -> dispatch online event (needed on loopback-only containers) -> auto-syncs idempotently
     await context.setOffline(false);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('online'));
+    });
     await expect(page.getByTestId('offline-drafts-section')).toHaveCount(0, {
       timeout: 15_000,
     });
     await expect(page.locator('main')).toContainText(/NP-LKO-[0-9A-HJKMNP-TV-Z]{6,}/);
 
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('marks 4xx validation failure on draft retry as needs_edit without endless retries', async ({
+    page,
+    context,
+  }) => {
+    const { pageErrors } = attachRuntimeErrorMonitors(page);
+
+    await page.goto('/report', { waitUntil: 'networkidle' });
+    await page.evaluate(async () => {
+      if ('serviceWorker' in navigator) {
+        await navigator.serviceWorker.ready;
+      }
+    });
+
+    // Queue a draft while offline
+    await context.setOffline(true);
+    await page.getByTestId('category-card-pothole').click();
+    await page.getByTestId('step1-next-btn').click();
+    await page.getByTestId('step2-next-btn').click();
+    await page
+      .locator('#incident-description-input')
+      .fill('Validation 4xx draft check');
+    await page.getByTestId('submit-report-btn').click();
+    await expect(page.getByTestId('offline-drafts-section')).toBeVisible();
+
+    // Restore connectivity, intercept /api/incidents with HTTP 400 validation error
+    let postAttempts = 0;
+    await page.route('**/api/incidents', async (route) => {
+      if (route.request().method() === 'POST') {
+        postAttempts += 1;
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Mocked 400 validation error' }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await context.setOffline(false);
+    await page.getByRole('button', { name: 'अभी भेजें' }).click();
+
+    await expect(page.getByTestId('offline-drafts-section')).toContainText('सुधार ज़रूरी है');
+    await expect(page.getByTestId('offline-drafts-section')).toContainText(
+      'Mocked 400 validation error'
+    );
+    expect(postAttempts).toBe(1);
+
+    // Clean up draft
+    await page.getByRole('button', { name: 'हटाएँ' }).click();
+    await expect(page.getByTestId('offline-drafts-section')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 });

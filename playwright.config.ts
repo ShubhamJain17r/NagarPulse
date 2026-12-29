@@ -1,5 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Ensure local Playwright webServer health checks and browser requests bypass any sandbox HTTP proxy
+delete process.env.HTTP_PROXY;
+delete process.env.HTTPS_PROXY;
+delete process.env.http_proxy;
+delete process.env.https_proxy;
+process.env.NO_PROXY = 'localhost,127.0.0.1';
+process.env.no_proxy = 'localhost,127.0.0.1';
+
 const E2E_PORT = 3100;
 const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 
