@@ -97,6 +97,21 @@ export async function readBoundedJsonBody<T = unknown>(
   }
 }
 
+/**
+ * Same bounded byte reading as `readBoundedJsonBody`, but treats an empty body
+ * as `{}` so optional-body POST endpoints work with or without a JSON payload.
+ */
+export async function readOptionalBoundedJsonBody<T = Record<string, unknown>>(
+  request: Request,
+  maxBytes: number = 64 * 1024
+): Promise<BoundedBodyResult<T>> {
+  const res = await readBoundedJsonBody<T>(request, maxBytes);
+  if (!res.ok && res.status === 400 && res.error === 'Empty JSON body') {
+    return { ok: true, data: {} as T, rawBytes: 0 };
+  }
+  return res;
+}
+
 function detectImageMimeFromMagicBytes(bytes: Buffer): AllowedImageMime | null {
   // JPEG: FF D8 FF
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
