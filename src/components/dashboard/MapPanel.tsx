@@ -395,6 +395,7 @@ function MapPanelInner({
     let deck: Deck<MapView> | null = null;
 
     try {
+      maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
       map = new maplibregl.Map({
         container,
         style: styleUrlOrObject,
