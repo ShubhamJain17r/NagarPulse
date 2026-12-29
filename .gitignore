@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Next.js build & cache
+.next/
+out/
+
+# Embedded PGlite local data directory
+.data/
+
+# Test & coverage artifacts
+playwright-report/
+test-results/
+coverage/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# TypeScript incremental build info
+*.tsbuildinfo
+next-env.d.ts
