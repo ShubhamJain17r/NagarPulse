@@ -193,8 +193,8 @@ function Fallback2DSvgMap({
                 key={`fifo-${r.vehicleId}`}
                 points={pts}
                 fill="none"
-                stroke="#94a3b8"
-                strokeWidth={2}
+                stroke="#fb923c"
+                strokeWidth={3}
                 strokeDasharray="6 4"
               />
             );
@@ -311,9 +311,9 @@ function MapPanelInner({
           id: 'fifo-routes-layer',
           data: fifoRoutes,
           pickable: false,
-          widthMinPixels: 2.5,
+          widthMinPixels: 3.5,
           getPath: (d) => d.polyline,
-          getColor: [148, 163, 184, 190],
+          getColor: [251, 146, 60, 225],
         })
       );
     }
@@ -497,7 +497,7 @@ function MapPanelInner({
     }
   }, [deckLayers]);
 
-  // Fly camera when city filter changes
+  // Fly camera when city filter changes (and clear stale selection from previous city)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -507,6 +507,15 @@ function MapPanelInner({
       zoom: cam.zoom,
       duration: 550,
     });
+  }, [cityCode]);
+
+  // Clear inspected entity when switching cities
+  const prevCityRef = useRef<CityCode | 'ALL'>(cityCode);
+  useEffect(() => {
+    if (prevCityRef.current !== cityCode) {
+      prevCityRef.current = cityCode;
+      queueMicrotask(() => setSelectedEntity(null));
+    }
   }, [cityCode]);
 
   const toggleLayer = (key: keyof LayerVisibility) => {
@@ -590,6 +599,10 @@ function MapPanelInner({
             <span className="h-2.5 w-5 rounded-full bg-cyan-400" aria-hidden="true" />
             Optimized Path
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-5 rounded-full bg-orange-400" aria-hidden="true" />
+            FIFO Baseline
+          </span>
         </div>
       </div>
 
@@ -618,6 +631,40 @@ function MapPanelInner({
           </>
         )}
       </div>
+
+      {/* Quick-Select Hotspot Bar (accessible complement to deck.gl canvas picking) */}
+      {clusters.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs"
+          data-testid="map-hotspot-selector"
+        >
+          <span className="text-xs font-bold text-slate-600">Inspect Hotspots:</span>
+          {clusters.slice(0, 10).map((cluster) => {
+            const isSelected =
+              selectedEntity?.kind === 'cluster' &&
+              selectedEntity.data.id === cluster.id;
+            return (
+              <button
+                key={cluster.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setSelectedEntity({ kind: 'cluster', data: cluster })}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                  isSelected
+                    ? 'border-slate-900 bg-slate-900 text-amber-300'
+                    : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-amber-400 hover:bg-amber-50'
+                }`}
+              >
+                <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="capitalize">{cluster.category.replace('_', ' ')}</span>
+                <span className="font-mono text-[11px] opacity-80">
+                  {cluster.priorityScore.toFixed(0)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Click-to-Inspect Details Panel */}
       {selectedEntity && (

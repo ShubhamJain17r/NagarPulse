@@ -39,28 +39,31 @@ export function WardPinPicker({
   const displayLocations = matchingLocations.length > 0 ? matchingLocations : cityLocations;
 
   const cityCenter = UP_CITIES[cityCode];
-  // Compute bounding box across city locations + city center for crisp 2D projection
-  const lats = [...cityLocations.map((l) => l.lat), cityCenter.centerLat, lat];
-  const lngs = [...cityLocations.map((l) => l.lng), cityCenter.centerLng, lng];
+  // Compute bounding box from the active area locations so pins spread cleanly across the canvas
+  const bboxLocations = displayLocations.length > 0 ? displayLocations : cityLocations;
+  const lats = [...bboxLocations.map((l) => l.lat), lat];
+  const lngs = [...bboxLocations.map((l) => l.lng), lng];
 
-  const minLat = Math.min(...lats) - 0.035;
-  const maxLat = Math.max(...lats) + 0.035;
-  const minLng = Math.min(...lngs) - 0.04;
-  const maxLng = Math.max(...lngs) + 0.04;
+  const minLat = Math.min(...lats) - 0.02;
+  const maxLat = Math.max(...lats) + 0.02;
+  const minLng = Math.min(...lngs) - 0.025;
+  const maxLng = Math.max(...lngs) + 0.025;
 
-  const latSpan = Math.max(0.05, maxLat - minLat);
-  const lngSpan = Math.max(0.05, maxLng - minLng);
+  const latSpan = Math.max(0.03, maxLat - minLat);
+  const lngSpan = Math.max(0.03, maxLng - minLng);
 
   const toPercent = (pointLat: number, pointLng: number) => {
     const xPct = ((pointLng - minLng) / lngSpan) * 100;
     const yPct = (1 - (pointLat - minLat) / latSpan) * 100;
     return {
-      xPct: Math.min(92, Math.max(8, xPct)),
-      yPct: Math.min(88, Math.max(12, yPct)),
+      xPct: Math.min(90, Math.max(10, xPct)),
+      yPct: Math.min(84, Math.max(16, yPct)),
     };
   };
 
   const activePin = toPercent(lat, lng);
+  const selectedLocation =
+    displayLocations.find((l) => l.id === selectedLocationId) ?? null;
 
   const handleCanvasClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!onCustomCoordinate) return;
@@ -139,8 +142,8 @@ export function WardPinPicker({
           <span className="block h-7 w-7 rounded-full border-2 border-amber-500 bg-amber-400/30 animate-pulse" />
         </div>
 
-        {/* Clickable Ward / Village Pins */}
-        {displayLocations.map((loc) => {
+        {/* Compact numbered markers to prevent label overlap on mobile & desktop */}
+        {displayLocations.map((loc, idx) => {
           const pos = toPercent(loc.lat, loc.lng);
           const isSelected = loc.id === selectedLocationId;
           const shortName = loc.wardName || loc.village || loc.landmark;
@@ -151,16 +154,62 @@ export function WardPinPicker({
               type="button"
               onClick={() => onSelectLocation(loc)}
               aria-pressed={isSelected}
+              aria-label={`${idx + 1}. ${shortName}`}
               style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm transition ${
+              className={`absolute -translate-x-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold shadow-md transition ${
                 isSelected
-                  ? 'bg-slate-900 text-amber-300 ring-2 ring-amber-400'
-                  : 'bg-white/95 text-slate-800 border border-slate-300 hover:bg-amber-50'
+                  ? 'z-30 bg-slate-900 text-amber-300 ring-2 ring-amber-400 scale-110'
+                  : 'z-20 bg-white text-slate-900 border-2 border-slate-400 hover:bg-amber-50 hover:border-amber-500'
               }`}
-              title={loc.landmark}
+              title={`${idx + 1}. ${shortName}`}
             >
-              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="max-w-[110px] truncate">{shortName}</span>
+              {idx + 1}
+            </button>
+          );
+        })}
+
+        {/* Single compact badge for the currently selected pin */}
+        {selectedLocation && (
+          <div className="pointer-events-none absolute bottom-2 left-2 z-30 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-slate-900/95 px-3 py-1 text-xs font-semibold text-amber-300 shadow">
+            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {selectedLocation.wardName || selectedLocation.village || selectedLocation.landmark}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Non-overlapping, touch-friendly ward/village selector grid */}
+      <div
+        className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3"
+        data-testid="citizen-pin-list"
+      >
+        {displayLocations.map((loc, idx) => {
+          const isSelected = loc.id === selectedLocationId;
+          const shortName = loc.wardName || loc.village || loc.landmark;
+
+          return (
+            <button
+              key={`btn-${loc.id}`}
+              type="button"
+              onClick={() => onSelectLocation(loc)}
+              aria-pressed={isSelected}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                isSelected
+                  ? 'border-slate-900 bg-slate-900 text-amber-300 shadow-xs'
+                  : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-amber-400 hover:bg-amber-50'
+              }`}
+            >
+              <span
+                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                  isSelected
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'bg-white text-slate-700 border border-slate-300'
+                }`}
+              >
+                {idx + 1}
+              </span>
+              <span className="truncate">{shortName}</span>
             </button>
           );
         })}
