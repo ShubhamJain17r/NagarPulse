@@ -104,48 +104,82 @@ export function DashboardClient() {
     };
   }, []);
 
-  const fetchState = useCallback(async (targetCity?: CityCode | 'ALL') => {
-    const requestedCity = targetCity ?? cityCodeRef.current;
-    const seq = ++requestSeqRef.current;
+  const fetchState = useCallback(
+    async (targetCity?: CityCode | 'ALL', showSpinner = true) => {
+      const requestedCity = targetCity ?? cityCodeRef.current;
+      const seq = ++requestSeqRef.current;
 
-    activeFetchAbortRef.current?.abort();
-    const controller = new AbortController();
-    activeFetchAbortRef.current = controller;
+      activeFetchAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeFetchAbortRef.current = controller;
 
-    setLoadingState(true);
-    try {
-      const res = await fetch(
-        `/api/state?city=${encodeURIComponent(requestedCity)}`,
-        { cache: 'no-store', signal: controller.signal }
-      );
-      if (seq !== requestSeqRef.current) return;
-      if (res.status === 401) {
-        setOperator(null);
-        setState(null);
-        return;
+      if (showSpinner) {
+        setLoadingState(true);
       }
-      if (res.ok) {
-        const data = (await res.json()) as MunicipalStateDto;
+      try {
+        const res = await fetch(
+          `/api/state?city=${encodeURIComponent(requestedCity)}`,
+          { cache: 'no-store', signal: controller.signal }
+        );
         if (seq !== requestSeqRef.current) return;
-        setState(data);
+        if (res.status === 401) {
+          setOperator(null);
+          setState(null);
+          return;
+        }
+        if (res.ok) {
+          const data = (await res.json()) as MunicipalStateDto;
+          if (seq !== requestSeqRef.current) return;
+          setState(data);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      } finally {
+        if (seq === requestSeqRef.current) {
+          setLoadingState(false);
+        }
       }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-    } finally {
-      if (seq === requestSeqRef.current) {
-        setLoadingState(false);
-      }
-    }
-  }, []);
+    },
+    []
+  );
 
   // Fetch municipal state whenever operator or city filter changes
   useEffect(() => {
     if (!operator) return;
-    void fetchState(cityCode);
+    const requestedCity = cityCode;
+    const seq = ++requestSeqRef.current;
+    activeFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    activeFetchAbortRef.current = controller;
+
+    fetch(`/api/state?city=${encodeURIComponent(requestedCity)}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (seq !== requestSeqRef.current) return;
+        if (res.status === 401) {
+          setOperator(null);
+          setState(null);
+          return;
+        }
+        if (res.ok) {
+          const data = (await res.json()) as MunicipalStateDto;
+          if (seq !== requestSeqRef.current) return;
+          setState(data);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (seq === requestSeqRef.current) {
+          setLoadingState(false);
+        }
+      });
+
     return () => {
-      activeFetchAbortRef.current?.abort();
+      controller.abort();
     };
-  }, [operator, cityCode, fetchState]);
+  }, [operator, cityCode]);
 
   // Live SSE subscription when authenticated (independent of cityCode to avoid reconnect churn)
   useEffect(() => {
@@ -277,7 +311,10 @@ export function DashboardClient() {
                 id="dashboard-city-filter"
                 data-testid="city-filter-select"
                 value={cityCode}
-                onChange={(e) => setCityCode(e.target.value as CityCode | 'ALL')}
+                onChange={(e) => {
+                  setLoadingState(true);
+                  setCityCode(e.target.value as CityCode | 'ALL');
+                }}
                 className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
               >
                 <option value="LKO">Lucknow (LKO)</option>
