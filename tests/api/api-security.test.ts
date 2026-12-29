@@ -588,4 +588,96 @@ describe('API Security — Upload Bounds/Magic Bytes, Image Serving, Rate Limits
     abortController.abort();
     expect(getSseSubscriberCount()).toBe(0);
   });
+
+  it('enforces lookup 429 rate limiting on GET /api/state?view=public&ref=...', async () => {
+    for (let i = 0; i < 30; i += 1) {
+      const res = await stateGet(
+        new Request('http://localhost/api/state?view=public&ref=NP-LKO-7F3K9M', {
+          headers: { 'x-forwarded-for': '10.0.2.9' },
+        })
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const blocked = await stateGet(
+      new Request('http://localhost/api/state?view=public&ref=NP-LKO-7F3K9M', {
+        headers: { 'x-forwarded-for': '10.0.2.9' },
+      })
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+
+    // Public summary without `ref` remains accessible without consuming lookup quota
+    const publicSummaryRes = await stateGet(
+      new Request('http://localhost/api/state?view=public', {
+        headers: { 'x-forwarded-for': '10.0.2.9' },
+      })
+    );
+    expect(publicSummaryRes.status).toBe(200);
+  });
+
+  it('does not let whitespace-only imageDataUrl mask imageBase64 validation on /api/triage and /api/incidents', async () => {
+    // 1. Whitespace imageDataUrl + invalid imageBase64 -> 400 (must NOT silently ignore imageBase64)
+    const badTriageRes = await triagePost(
+      new Request('http://localhost/api/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.2.10' },
+        body: JSON.stringify({
+          description: 'Deep pothole near school gate',
+          imageDataUrl: '   ',
+          imageBase64: 'not-valid-base64!!!',
+          imageMime: 'image/png',
+        }),
+      })
+    );
+    expect(badTriageRes.status).toBe(400);
+
+    // 2. Whitespace imageDataUrl + valid PNG imageBase64 on /api/triage -> 200
+    const okTriageRes = await triagePost(
+      new Request('http://localhost/api/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.2.10' },
+        body: JSON.stringify({
+          description: 'Deep pothole near school gate',
+          imageDataUrl: '   ',
+          imageBase64: PNG_BYTES.toString('base64'),
+          imageMime: 'image/png',
+        }),
+      })
+    );
+    expect(okTriageRes.status).toBe(200);
+
+    // 3. Whitespace imageDataUrl + valid PNG imageBase64 on /api/incidents -> persists image properly
+    const okIncRes = await incidentsPost(
+      new Request('http://localhost/api/incidents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.2.11' },
+        body: JSON.stringify({
+          cityCode: 'LKO',
+          title: 'Whitespace imageDataUrl fallback test',
+          description: 'Pothole image provided via imageBase64 field',
+          lat: 26.851,
+          lng: 80.951,
+          areaType: 'urban',
+          addressLabel: 'Hazratganj, Lucknow',
+          language: 'en',
+          imageDataUrl: '   ',
+          imageBase64: PNG_BYTES.toString('base64'),
+          imageMime: 'image/png',
+        }),
+      })
+    );
+    expect(okIncRes.status).toBe(201);
+    const created = (await okIncRes.json()) as { id: string };
+
+    const cookie = await loginAs('dispatcher', 'NagarPulse@2026');
+    const imgRes = await incidentImageGet(
+      new Request(`http://localhost/api/incidents/${created.id}/image`, {
+        headers: { cookie },
+      }),
+      { params: Promise.resolve({ id: created.id }) }
+    );
+    expect(imgRes.status).toBe(200);
+    expect(Buffer.from(await imgRes.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
+  });
 });

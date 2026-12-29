@@ -616,3 +616,256 @@ describe('Routing Engine — OSRM URL Order, Short-Circuit, LRU+TTL Cache, Retry
     expect(plan.routes[0].stops).toHaveLength(2);
   });
 });
+
+describe('VRP Engine — Gate 2 Coverage, Capacity Fragmentation & Negative-TTL Recovery Regressions', () => {
+  it('Counterexample A: handles heterogeneous capabilities via exact packing so all 3 clusters are served', () => {
+    const vehicles: VehicleSpec[] = [
+      makeVehicle({
+        id: 'V1',
+        code: 'V1',
+        vehicleType: 'road_crew',
+        capabilities: ['pothole', 'hazard'],
+        capacityUnits: 4,
+      }),
+      makeVehicle({
+        id: 'V2',
+        code: 'V2',
+        vehicleType: 'electrical_ladder_van',
+        capabilities: ['streetlight', 'hazard'],
+        capacityUnits: 4,
+      }),
+    ];
+
+    const clusters: ClusterResult[] = [
+      makeCluster({
+        id: 'C0',
+        category: 'streetlight',
+        corroborationCount: 1, // demand 1
+        oldestCreatedAtMs: 100,
+        priorityScore: 50,
+      }),
+      makeCluster({
+        id: 'C1',
+        category: 'hazard',
+        corroborationCount: 5, // demand 3
+        oldestCreatedAtMs: 200,
+        priorityScore: 90,
+      }),
+      makeCluster({
+        id: 'C2',
+        category: 'pothole',
+        corroborationCount: 7, // demand 4
+        oldestCreatedAtMs: 300,
+        priorityScore: 70,
+      }),
+    ];
+
+    const plan = solveDispatch(clusters, vehicles, undefined, { cityCode: 'LKO' });
+    const baselineServed = plan.baselineRoutes.reduce((s, r) => s + r.stops.length, 0);
+    const optServed = plan.routes.reduce((s, r) => s + r.stops.length, 0);
+
+    expect(plan.unassignedClusters).toEqual([]);
+    expect(baselineServed).toBe(3);
+    expect(optServed).toBe(3);
+    expect(plan.optimizedCompositeCost).toBeLessThanOrEqual(plan.baselineCompositeCost);
+  });
+
+  it('Counterexample B: prevents capacity fragmentation so all 3 pothole clusters are served', () => {
+    const vehicles: VehicleSpec[] = [
+      makeVehicle({
+        id: 'vA',
+        code: 'VA',
+        vehicleType: 'road_crew',
+        capabilities: ['pothole'],
+        capacityUnits: 4,
+        depotLat: 26.84,
+        depotLng: 80.94,
+      }),
+      makeVehicle({
+        id: 'vB',
+        code: 'VB',
+        vehicleType: 'road_crew',
+        capabilities: ['pothole'],
+        capacityUnits: 4,
+        depotLat: 26.86,
+        depotLng: 80.96,
+      }),
+    ];
+
+    const clusters: ClusterResult[] = [
+      makeCluster({
+        id: 'c1',
+        category: 'pothole',
+        corroborationCount: 3, // demand 2
+        centerLat: 26.841,
+        centerLng: 80.941,
+        priorityScore: 50,
+        oldestCreatedAtMs: 1000,
+      }),
+      makeCluster({
+        id: 'c2',
+        category: 'pothole',
+        corroborationCount: 3, // demand 2
+        centerLat: 26.842,
+        centerLng: 80.942,
+        priorityScore: 50,
+        oldestCreatedAtMs: 2000,
+      }),
+      makeCluster({
+        id: 'c3',
+        category: 'pothole',
+        corroborationCount: 5, // demand 3
+        centerLat: 26.95,
+        centerLng: 81.05,
+        priorityScore: 95,
+        oldestCreatedAtMs: 3000,
+      }),
+    ];
+
+    const plan = solveDispatch(clusters, vehicles, undefined, { cityCode: 'LKO' });
+    const baselineServed = plan.baselineRoutes.reduce((s, r) => s + r.stops.length, 0);
+    const optServed = plan.routes.reduce((s, r) => s + r.stops.length, 0);
+
+    expect(plan.unassignedClusters).toEqual([]);
+    expect(baselineServed).toBe(3);
+    expect(optServed).toBe(3);
+    expect(plan.optimizedCompositeCost).toBeLessThanOrEqual(plan.baselineCompositeCost);
+  });
+
+  it('satisfies full assignable coverage parity and composite cost dominance across 50 deterministic random heterogeneous trials', () => {
+    let seed = 0x20261229;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const randInt = (min: number, max: number) =>
+      Math.floor(rand() * (max - min + 1)) + min;
+
+    const allCategories: CivicCategory[] = [
+      'pothole',
+      'garbage',
+      'drainage',
+      'streetlight',
+      'water_supply',
+      'hazard',
+    ];
+    const vehicleTypes: VehicleType[] = [
+      'road_crew',
+      'compactor_truck',
+      'desilting_jetter',
+      'electrical_ladder_van',
+      'water_tanker_crew',
+      'rapid_response_van',
+    ];
+
+    for (let trial = 0; trial < 50; trial += 1) {
+      const numVehicles = randInt(2, 4);
+      const vehicles: VehicleSpec[] = Array.from({ length: numVehicles }, (_, idx) => {
+        const capCount = randInt(1, 3);
+        const caps = Array.from(
+          new Set(
+            Array.from({ length: capCount }, () => allCategories[randInt(0, 5)])
+          )
+        );
+        return makeVehicle({
+          id: `t${trial}-v${idx}`,
+          code: `T${trial}-V${idx}`,
+          vehicleType: vehicleTypes[randInt(0, vehicleTypes.length - 1)],
+          capabilities: caps,
+          capacityUnits: randInt(3, 8),
+          depotLat: 26.82 + rand() * 0.08,
+          depotLng: 80.9 + rand() * 0.1,
+          status: idx === numVehicles - 1 && rand() < 0.2 ? 'maintenance' : 'available',
+        });
+      });
+
+      const numClusters = randInt(3, 9);
+      const clusters: ClusterResult[] = Array.from({ length: numClusters }, (_, idx) =>
+        makeCluster({
+          id: `t${trial}-c${idx}`,
+          category: allCategories[randInt(0, 5)],
+          corroborationCount: randInt(1, 7), // demand 1..4
+          centerLat: 26.8 + rand() * 0.14,
+          centerLng: 80.88 + rand() * 0.14,
+          priorityScore: randInt(10, 100),
+          oldestCreatedAtMs: BASE_TIME_MS + randInt(0, 1000) * 1000,
+        })
+      );
+
+      const { assignable } = filterAssignableClusters(clusters, vehicles);
+      const plan = solveDispatch(clusters, vehicles, undefined, { cityCode: 'LKO' });
+
+      const baselineServed = plan.baselineRoutes.reduce((s, r) => s + r.stops.length, 0);
+      const optServed = plan.routes.reduce((s, r) => s + r.stops.length, 0);
+
+      expect(baselineServed, `trial ${trial} baselineServed`).toBe(assignable.length);
+      expect(optServed, `trial ${trial} optServed`).toBe(assignable.length);
+      expect(plan.optimizedCompositeCost, `trial ${trial} dominance`).toBeLessThanOrEqual(
+        plan.baselineCompositeCost
+      );
+    }
+  });
+
+  it('expires transient OSRM 5xx/timeout fallback after 15s negative TTL and recovers to osrm', async () => {
+    let clockMs = 1_000_000;
+    let shouldFail = true;
+    const waypoints = [
+      { lat: 26.8467, lng: 80.9462 },
+      { lat: 26.865, lng: 80.975 },
+    ];
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      if (shouldFail) {
+        return new Response('Upstream unavailable', { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          code: 'Ok',
+          distances: [
+            [0, 3600],
+            [3600, 0],
+          ],
+          durations: [
+            [0, 480],
+            [480, 0],
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const cache = new OsrmLruTtlCache();
+    const baseOpts = {
+      baseUrl: 'http://osrm.local',
+      maxRetries: 1,
+      retryBaseDelayMs: 1,
+      fetchFn: fetchMock,
+      cache,
+      nowMs: () => clockMs,
+    };
+
+    // 1. Initial 503 triggers fallback cached for transientFailureTtlMs (15s)
+    const first = await getDistanceMatrixAndRoutes(waypoints, baseOpts);
+    expect(first.routingSource).toBe('approximate-fallback');
+    expect(first.isApproximate).toBe(true);
+    expect(first.cacheHit).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // 2. Within 15s negative TTL -> served from cache without hitting OSRM
+    shouldFail = false;
+    clockMs += 5_000;
+    const withinTtl = await getDistanceMatrixAndRoutes(waypoints, baseOpts);
+    expect(withinTtl.cacheHit).toBe(true);
+    expect(withinTtl.routingSource).toBe('approximate-fallback');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // 3. Past 15s negative TTL -> cache expired, retries OSRM and recovers to 'osrm'
+    clockMs += 10_001; // total +15,001 ms
+    const recovered = await getDistanceMatrixAndRoutes(waypoints, baseOpts);
+    expect(recovered.cacheHit).toBe(false);
+    expect(recovered.routingSource).toBe('osrm');
+    expect(recovered.isApproximate).toBe(false);
+    expect(recovered.distanceMatrixKm[0][1]).toBeCloseTo(3.6, 4);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
