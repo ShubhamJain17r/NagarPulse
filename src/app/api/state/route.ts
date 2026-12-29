@@ -3,6 +3,7 @@ import { CityCode } from '@/engine';
 import { getDb } from '@/db/client';
 import { getMunicipalState, getPublicState } from '@/db/repository';
 import { requireOperator } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 function parseCityParam(raw: string | null): CityCode | 'ALL' {
   if (raw === 'LKO' || raw === 'VNS' || raw === 'KNU') {
@@ -16,8 +17,15 @@ export async function GET(request: Request): Promise<NextResponse> {
   const view = url.searchParams.get('view');
 
   if (view === 'public') {
+    const rawRef = url.searchParams.get('ref')?.trim();
+    const ref = rawRef && rawRef.length > 0 ? rawRef : undefined;
+    if (ref) {
+      const rateLimit = checkRateLimit(request, 'lookup');
+      if (!rateLimit.allowed) {
+        return rateLimit.response;
+      }
+    }
     const db = await getDb();
-    const ref = url.searchParams.get('ref') ?? undefined;
     const publicState = await getPublicState(db, ref);
     return NextResponse.json(publicState, { status: 200 });
   }
