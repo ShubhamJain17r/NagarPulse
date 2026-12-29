@@ -68,23 +68,6 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionInstanceLike;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-function subscribeOnlineStatus(callback: () => void): () => void {
-  window.addEventListener('online', callback);
-  window.addEventListener('offline', callback);
-  return () => {
-    window.removeEventListener('online', callback);
-    window.removeEventListener('offline', callback);
-  };
-}
-
-function getOnlineSnapshot(): boolean {
-  return typeof navigator !== 'undefined' ? navigator.onLine : true;
-}
-
-function getOnlineServerSnapshot(): boolean {
-  return true;
-}
-
 function subscribeNoop(): () => void {
   return () => {};
 }
@@ -123,12 +106,9 @@ export function CitizenReportClient() {
   const [lang, setLang] = useState<CitizenLang>('hi');
   const dict = useMemo(() => getCitizenDictionary(lang), [lang]);
 
-  // Hydration-safe browser states via useSyncExternalStore (deterministic SSR snapshot)
-  const isOnline = useSyncExternalStore(
-    subscribeOnlineStatus,
-    getOnlineSnapshot,
-    getOnlineServerSnapshot
-  );
+  // Hydration-safe connectivity state: deterministic `true` on SSR/first paint,
+  // then verified by actual reachability probe (/api/state?view=public) + browser events
+  const [isOnline, setIsOnline] = useState<boolean>(true);
   const speechSupported = useSyncExternalStore(
     subscribeNoop,
     getSpeechSnapshot,
@@ -200,7 +180,7 @@ export function CitizenReportClient() {
     setLng(loc.lng);
   }, []);
 
-  // Mount effect: SW registration, online auto-flush, public locations, IDB queue
+  // Mount effect: SW registration, reachability probe, online auto-flush, public locations, IDB queue
   useEffect(() => {
     let cancelled = false;
     if (!idempotencyKeyRef.current) {
@@ -211,16 +191,17 @@ export function CitizenReportClient() {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
 
-    const syncDrafts = (onlineNow: boolean) => {
+    const syncDrafts = (shouldFlush: boolean) => {
       listQueuedDrafts()
         .then(async (existing) => {
           if (cancelled) return;
           setDrafts(existing);
-          if (onlineNow && existing.some((d) => d.status !== 'needs_edit')) {
+          if (shouldFlush && existing.some((d) => d.status !== 'needs_edit')) {
             const { sent, drafts: remaining } = await flushPendingDrafts();
             if (cancelled) return;
             setDrafts(remaining);
             if (sent.length > 0) {
+              setIsOnline(true);
               setAutoSyncedRefs((prev) => [
                 ...sent.map((s) => s.response.referenceCode),
                 ...prev,
@@ -231,28 +212,44 @@ export function CitizenReportClient() {
         .catch(() => undefined);
     };
 
-    const onlineNow = navigator.onLine;
-    syncDrafts(onlineNow);
-
-    if (onlineNow) {
-      fetch('/api/state?view=public', { cache: 'no-store' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { locations?: UpLocationRecord[] } | null) => {
+    // Always probe server reachability instead of trusting navigator.onLine blindly
+    fetch('/api/state?view=public', { cache: 'no-store' })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setIsOnline(true);
+          const data = (await res.json().catch(() => null)) as
+            | { locations?: UpLocationRecord[] }
+            | null;
           if (!cancelled && data && Array.isArray(data.locations) && data.locations.length > 0) {
             setLocations(data.locations);
           }
-        })
-        .catch(() => undefined);
-    }
+          syncDrafts(true);
+        } else {
+          syncDrafts(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsOnline(false);
+          syncDrafts(false);
+        }
+      });
 
     const handleOnline = () => {
+      setIsOnline(true);
       syncDrafts(true);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
     };
 
     window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     return () => {
       cancelled = true;
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       recognitionRef.current?.stop();
     };
   }, []);
@@ -512,24 +509,10 @@ export function CitizenReportClient() {
     setSubmitting(true);
 
     try {
-      if (!isOnline) {
-        const draft: OfflineDraft = {
-          id: editingDraftId || generateClientToken('draft'),
-          idempotencyKey: payload.idempotencyKey,
-          payload,
-          createdAt: new Date().toISOString(),
-          status: 'pending',
-        };
-        await saveQueuedDraft(draft);
-        setDrafts(await listQueuedDrafts());
-        setEditingDraftId(null);
-        setSavedOfflineNotice(true);
-        setSubmittedResult(null);
-        return;
-      }
-
+      // Always attempt network submission first; fall back to offline queue on network/retryable error
       const outcome = await sendIncidentPayload(payload);
       if (outcome.ok) {
+        setIsOnline(true);
         if (editingDraftId) {
           await removeQueuedDraft(editingDraftId);
           setDrafts(await listQueuedDrafts());
@@ -541,6 +524,9 @@ export function CitizenReportClient() {
       }
 
       if (outcome.retryable) {
+        if (outcome.status === 0) {
+          setIsOnline(false);
+        }
         const draft: OfflineDraft = {
           id: editingDraftId || generateClientToken('draft'),
           idempotencyKey: payload.idempotencyKey,
@@ -557,7 +543,8 @@ export function CitizenReportClient() {
         return;
       }
 
-      // Validation error (400 / 413 / 422): display server message & mark draft if editing one
+      // Validation error (400 / 413 / 422): server is reachable, display message & mark draft if editing
+      setIsOnline(true);
       setFormError(outcome.error);
       if (editingDraftId) {
         await saveQueuedDraft({
@@ -579,8 +566,11 @@ export function CitizenReportClient() {
     const outcome = await retryQueuedDraft(draft);
     setDrafts(await listQueuedDrafts());
     if (outcome.kind === 'sent') {
+      setIsOnline(true);
       setSubmittedResult(outcome.response);
       setSavedOfflineNotice(false);
+    } else if (outcome.kind === 'needs_edit') {
+      setIsOnline(true);
     }
   };
 
@@ -735,7 +725,6 @@ export function CitizenReportClient() {
         <OfflineDraftsBar
           drafts={drafts}
           dict={dict}
-          isOnline={isOnline}
           onRetryDraft={handleRetryDraft}
           onEditDraft={handleEditDraft}
           onRemoveDraft={handleRemoveDraft}

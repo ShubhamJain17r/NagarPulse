@@ -7,7 +7,6 @@ import type { OfflineDraft } from '@/lib/offline-queue';
 interface OfflineDraftsBarProps {
   drafts: OfflineDraft[];
   dict: CitizenDictionary;
-  isOnline: boolean;
   onRetryDraft: (draft: OfflineDraft) => void;
   onEditDraft: (draft: OfflineDraft) => void;
   onRemoveDraft: (id: string) => void;
@@ -16,7 +15,6 @@ interface OfflineDraftsBarProps {
 export function OfflineDraftsBar({
   drafts,
   dict,
-  isOnline,
   onRetryDraft,
   onEditDraft,
   onRemoveDraft,
@@ -95,7 +93,7 @@ export function OfflineDraftsBar({
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={!isOnline || isRetrying}
+                  disabled={isRetrying}
                   onClick={() => onRetryDraft(draft)}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
