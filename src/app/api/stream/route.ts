@@ -60,13 +60,15 @@ export async function GET(request: Request): Promise<Response> {
         }
       };
 
-      safeEnqueue(new TextEncoder().encode('retry: 5000\n\n'));
+      const encoder = new TextEncoder();
       safeEnqueue(
-        encodeSseFrame('connected', {
-          operatorId: auth.operator.id,
-          role: auth.operator.role,
-          timestamp: new Date().toISOString(),
-        })
+        encoder.encode(
+          `retry: 5000\n\nevent: connected\ndata: ${JSON.stringify({
+            operatorId: auth.operator.id,
+            role: auth.operator.role,
+            timestamp: new Date().toISOString(),
+          })}\n\n`
+        )
       );
 
       unsubscribe = subscribeSse((event: SseEvent) => {
