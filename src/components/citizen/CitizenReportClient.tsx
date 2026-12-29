@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -68,6 +68,40 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionInstanceLike;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+function subscribeOnlineStatus(callback: () => void): () => void {
+  window.addEventListener('online', callback);
+  window.addEventListener('offline', callback);
+  return () => {
+    window.removeEventListener('online', callback);
+    window.removeEventListener('offline', callback);
+  };
+}
+
+function getOnlineSnapshot(): boolean {
+  return typeof navigator !== 'undefined' ? navigator.onLine : true;
+}
+
+function getOnlineServerSnapshot(): boolean {
+  return true;
+}
+
+function subscribeNoop(): () => void {
+  return () => {};
+}
+
+function getSpeechSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+}
+
+function getSpeechServerSnapshot(): boolean {
+  return false;
+}
+
 function CategoryIcon({ category }: { category: CivicCategory }) {
   switch (category) {
     case 'pothole':
@@ -89,11 +123,20 @@ export function CitizenReportClient() {
   const [lang, setLang] = useState<CitizenLang>('hi');
   const dict = useMemo(() => getCitizenDictionary(lang), [lang]);
 
-  // Hydration-safe browser states: always deterministic on SSR/first paint, synced in useEffect
-  const [isOnline, setIsOnline] = useState<boolean>(true);
-  const [speechSupported, setSpeechSupported] = useState<boolean>(false);
+  // Hydration-safe browser states via useSyncExternalStore (deterministic SSR snapshot)
+  const isOnline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getOnlineSnapshot,
+    getOnlineServerSnapshot
+  );
+  const speechSupported = useSyncExternalStore(
+    subscribeNoop,
+    getSpeechSnapshot,
+    getSpeechServerSnapshot
+  );
   const [isListening, setIsListening] = useState<boolean>(false);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
+  const idempotencyKeyRef = useRef<string>('');
 
   const [locations, setLocations] = useState<UpLocationRecord[]>(UP_LOCATIONS);
   const [drafts, setDrafts] = useState<OfflineDraft[]>([]);
@@ -130,7 +173,6 @@ export function CitizenReportClient() {
   const [reporterPhone, setReporterPhone] = useState<string>('');
 
   // Submission & Idempotency
-  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -158,46 +200,45 @@ export function CitizenReportClient() {
     setLng(loc.lng);
   }, []);
 
-  // Refresh drafts + auto-flush when online
-  const refreshAndFlushIfOnline = useCallback(async (onlineNow: boolean) => {
-    const existing = await listQueuedDrafts();
-    setDrafts(existing);
-    if (onlineNow && existing.some((d) => d.status !== 'needs_edit')) {
-      const { sent, drafts: remaining } = await flushPendingDrafts();
-      setDrafts(remaining);
-      if (sent.length > 0) {
-        setAutoSyncedRefs((prev) => [
-          ...sent.map((s) => s.response.referenceCode),
-          ...prev,
-        ]);
-      }
-    }
-  }, []);
-
-  // Mount effect: SW registration, online/offline listeners, SpeechRecognition, public locations, IDB queue
+  // Mount effect: SW registration, online auto-flush, public locations, IDB queue
   useEffect(() => {
-    setIdempotencyKey(generateClientToken('idem'));
-
-    const onlineNow = typeof navigator !== 'undefined' ? navigator.onLine : true;
-    setIsOnline(onlineNow);
-
-    const w = window as unknown as {
-      SpeechRecognition?: SpeechRecognitionCtor;
-      webkitSpeechRecognition?: SpeechRecognitionCtor;
-    };
-    setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    let cancelled = false;
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = generateClientToken('idem');
+    }
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
 
-    refreshAndFlushIfOnline(onlineNow);
+    const syncDrafts = (onlineNow: boolean) => {
+      listQueuedDrafts()
+        .then(async (existing) => {
+          if (cancelled) return;
+          setDrafts(existing);
+          if (onlineNow && existing.some((d) => d.status !== 'needs_edit')) {
+            const { sent, drafts: remaining } = await flushPendingDrafts();
+            if (cancelled) return;
+            setDrafts(remaining);
+            if (sent.length > 0) {
+              setAutoSyncedRefs((prev) => [
+                ...sent.map((s) => s.response.referenceCode),
+                ...prev,
+              ]);
+            }
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    const onlineNow = navigator.onLine;
+    syncDrafts(onlineNow);
 
     if (onlineNow) {
       fetch('/api/state?view=public', { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { locations?: UpLocationRecord[] } | null) => {
-          if (data && Array.isArray(data.locations) && data.locations.length > 0) {
+          if (!cancelled && data && Array.isArray(data.locations) && data.locations.length > 0) {
             setLocations(data.locations);
           }
         })
@@ -205,21 +246,16 @@ export function CitizenReportClient() {
     }
 
     const handleOnline = () => {
-      setIsOnline(true);
-      refreshAndFlushIfOnline(true);
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
+      syncDrafts(true);
     };
 
     window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
     return () => {
+      cancelled = true;
       window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
       recognitionRef.current?.stop();
     };
-  }, [refreshAndFlushIfOnline]);
+  }, []);
 
   // Derived location lists for cascading dropdowns
   const cityLocations = useMemo(
@@ -353,7 +389,6 @@ export function CitizenReportClient() {
     };
     const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Ctor) {
-      setSpeechSupported(false);
       return;
     }
 
@@ -425,8 +460,12 @@ export function CitizenReportClient() {
     const effectiveAddress =
       addressParts.join(', ') || landmark.trim() || UP_CITIES[cityCode].name;
 
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = generateClientToken('idem');
+    }
+
     return {
-      idempotencyKey: idempotencyKey || generateClientToken('idem'),
+      idempotencyKey: idempotencyKeyRef.current,
       isPrivate,
       cityCode,
       title: effectiveTitle,
@@ -548,7 +587,7 @@ export function CitizenReportClient() {
   const handleEditDraft = (draft: OfflineDraft) => {
     const p = draft.payload;
     setEditingDraftId(draft.id);
-    setIdempotencyKey(draft.idempotencyKey);
+    idempotencyKeyRef.current = draft.idempotencyKey;
     setCityCode(p.cityCode);
     setAreaType(p.areaType);
     setIsPrivate(p.isPrivate);
@@ -592,7 +631,7 @@ export function CitizenReportClient() {
     setPhotoMime(undefined);
     setPhotoError(null);
     setEditingDraftId(null);
-    setIdempotencyKey(generateClientToken('idem'));
+    idempotencyKeyRef.current = generateClientToken('idem');
     setStep(1);
   };
 
