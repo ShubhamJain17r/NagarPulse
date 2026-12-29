@@ -1,6 +1,6 @@
 # QA Verification Checklist (`QA_CHECKLIST.md`) — NagarPulse UP
 
-All automated, database, API security, and browser end-to-end checks below were executed directly against the repository codebase on branch `develop` / `docs/hackathon-deliverables` using zero external credentials (embedded PGlite, local bilingual triage fallback, UP circuity routing fallback, and SwiftShader software WebGL).
+All automated, database, API security, and browser end-to-end checks below were executed directly against the repository codebase on branch `develop` / `docs/final-qa-sync` (post-Gate 2 repairs & regression suite) using zero external credentials (embedded PGlite, local bilingual triage fallback, UP circuity routing fallback, and SwiftShader software WebGL).
 
 ---
 
@@ -19,16 +19,16 @@ All automated, database, API security, and browser end-to-end checks below were 
 ## 2. Vitest Unit & Integration Suite (`npm test`)
 
 **Command:** `npm test` (`vitest run`)  
-**Result:** **6 test files passed (6/6), 60 tests passed (60/60)**
+**Result:** **6 test files passed (6/6), 66 tests passed (66/66)**
 
 | Test File | Tests | Verified Scope |
 | :--- | :---: | :--- |
 | `tests/engine/spatial.test.ts` | 14 | Zero React/Next/DOM imports in `src/engine/`, H3 Res-8 indexing & `k=1` disk, `cellsToMultiPolygon` closed `[lng, lat]` rings, multi-signal clustering (prevents cross-category & >72h false merges), explainable `0–100` priority score breakdown |
-| `tests/engine/vrp.test.ts` | 11 | Vehicle capability matching, capacity/feasibility rejections, shared assignable-cluster pre-filter & `optimizedCompositeCost <= baselineCompositeCost` invariant, OSRM `lng,lat` order, `< 2` waypoints short-circuit, LRU eviction on cache hit, 5xx retries vs. 4xx non-retry, per-leg `NoRoute` fallback & `approximate-fallback` labeling |
+| `tests/engine/vrp.test.ts` | 15 | Vehicle capability matching, capacity/feasibility rejections, shared assignable-cluster pre-filter with 100% coverage parity & `optimizedCompositeCost <= baselineCompositeCost` dominance invariant (including capability packing, capacity fragmentation & 50-trial property regressions), OSRM `lng,lat` order, `< 2` waypoints short-circuit, LRU eviction on cache hit, 15s negative TTL on transient OSRM failures, 5xx retries vs. 4xx non-retry, per-leg `NoRoute` fallback & `approximate-fallback` labeling |
 | `tests/engine/simulation.test.ts` | 5 | Deterministic snapshots, `nowMs < simulationStartedAtMs` clamp, 0-stop depot state, zero-distance segment `NaN` guards, 180s stop servicing pause & return-to-depot lifecycle |
 | `tests/engine/triage.test.ts` | 13 | JSON Schema `$schema`/`$id`/`definitions` stripping, base64 `data:<mime>;base64,` prefix stripping, mocked `@google/genai` `interactions.create` + Zod parse, automatic fallback on missing key / HTTP 429 / invalid JSON, Devanagari/Hinglish/English rules, immutable human override diff |
 | `tests/db/migrations-and-repo.test.ts` | 7 | `001_init.sql` 7 tables & 6 indexes in PGlite `memory://`, `globalThis.__nagarpulseDb` singleton reuse, driver normalization (`toCount`, `toIsoTimestamp`), transaction rollback, idempotent UP seed (`isDemoData: true`), concurrent `createIncidentIdempotent` without `23505`, cluster lifecycle on dispatch optimize & incident resolution |
-| `tests/api/api-security.test.ts` | 10 | `401` on all unauthenticated municipal endpoints, `403` for `dispatcher` vs. `200` for `admin` on `/api/dispatch/reset` & `/api/audit/export`, fail-closed production `SESSION_SECRET` policy, PII stripping & `isPrivate` masking on `/api/state?view=public` & `/api/incidents/lookup`, server-side triage stripping spoofed severity/urgency, authenticated `/api/incidents/[id]/image` with `X-Content-Type-Options: nosniff`, raw body `413` bound before `JSON.parse`, `RIFF`+`WEBP` / JPEG / PNG magic-byte verification (rejecting SVG/HTML/spoofed MIME), `429` rate limiting with `Retry-After`, SSE `AbortController` subscriber cleanup |
+| `tests/api/api-security.test.ts` | 12 | `401` on all unauthenticated municipal endpoints, `403` for `dispatcher` vs. `200` for `admin` on `/api/dispatch/reset` & `/api/audit/export`, fail-closed production `SESSION_SECRET` policy, PII stripping & `isPrivate` masking on `/api/state?view=public` & `/api/incidents/lookup`, server-side triage stripping spoofed severity/urgency, authenticated `/api/incidents/[id]/image` with `X-Content-Type-Options: nosniff`, raw body `413` bound before `JSON.parse`, `RIFF`+`WEBP` / JPEG / PNG magic-byte verification (rejecting SVG/HTML/spoofed MIME and whitespace-only `imageDataUrl` masking `imageBase64`), `429` rate limiting with `Retry-After` across login, incidents, triage, lookup, and `/api/state?view=public&ref=...`, SSE `AbortController` subscriber cleanup |
 
 ---
 

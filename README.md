@@ -66,7 +66,7 @@ npm run dev
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # vitest run (6 test files, 60 tests)
+npm test             # vitest run (6 test files, 66 tests)
 npm run build        # next build (production bundle)
 npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile 390x844)
 ```
@@ -118,7 +118,7 @@ npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile
 - [`docs/DEVELOPMENT_ENVIRONMENT.md`](./docs/DEVELOPMENT_ENVIRONMENT.md) — Tooling, PGlite/Docker setup, proxy notes, and env configuration
 - [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) — Git workflow, engine boundary rules, security/PII checklist, and PR gates
 - [`docs/IMPLEMENTATION_CHECKLIST.md`](./docs/IMPLEMENTATION_CHECKLIST.md) — M0–M5 & R1–R5 implementation map
-- [`docs/QA_CHECKLIST.md`](./docs/QA_CHECKLIST.md) — Verified build, Vitest (60 tests), Playwright E2E (8 tests), and security/RBAC audit
+- [`docs/QA_CHECKLIST.md`](./docs/QA_CHECKLIST.md) — Verified build, Vitest (66 tests), Playwright E2E (8 tests), and security/RBAC audit
 - [`docs/demo-script.md`](./docs/demo-script.md) — 2:40 live/recorded hackathon demonstration script
 - [`docs/PROJECT_STATUS.md`](./docs/PROJECT_STATUS.md) — Full R1/R5 status report, blockers, and next steps
 
