@@ -2,7 +2,9 @@ import { requireOperator } from '@/lib/auth';
 import { subscribeSse, SseEvent } from '@/lib/sse-bus';
 
 export const dynamic = 'force-dynamic';
-const HEARTBEAT_INTERVAL_MS = 15_000;
+export const maxDuration = 30;
+const HEARTBEAT_INTERVAL_MS = 10_000;
+const MAX_STREAM_LIFETIME_MS = 20_000;
 
 function encodeSseFrame(eventName: string, data: unknown): Uint8Array {
   const encoder = new TextEncoder();
@@ -21,6 +23,7 @@ export async function GET(request: Request): Promise<Response> {
     start(controller) {
       let closed = false;
       let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+      let maxLifetimeTimer: ReturnType<typeof setTimeout> | undefined;
       let unsubscribe: (() => void) | undefined;
 
       cleanup = () => {
@@ -29,6 +32,10 @@ export async function GET(request: Request): Promise<Response> {
         if (heartbeatTimer !== undefined) {
           clearInterval(heartbeatTimer);
           heartbeatTimer = undefined;
+        }
+        if (maxLifetimeTimer !== undefined) {
+          clearTimeout(maxLifetimeTimer);
+          maxLifetimeTimer = undefined;
         }
         if (unsubscribe) {
           unsubscribe();
@@ -53,6 +60,7 @@ export async function GET(request: Request): Promise<Response> {
         }
       };
 
+      safeEnqueue(new TextEncoder().encode('retry: 5000\n\n'));
       safeEnqueue(
         encodeSseFrame('connected', {
           operatorId: auth.operator.id,
@@ -72,6 +80,11 @@ export async function GET(request: Request): Promise<Response> {
           })
         );
       }, HEARTBEAT_INTERVAL_MS);
+
+      // Gracefully end before serverless HTTP/2 idle/max-duration kills cause ERR_HTTP2_PING_FAILED
+      maxLifetimeTimer = setTimeout(() => {
+        cleanup();
+      }, MAX_STREAM_LIFETIME_MS);
 
       // Handle already-aborted requests cleanly
       if (request.signal.aborted) {

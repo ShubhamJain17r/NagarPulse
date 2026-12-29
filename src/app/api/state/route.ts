@@ -5,6 +5,8 @@ import { getMunicipalState, getPublicState } from '@/db/repository';
 import { requireOperator } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rate-limit';
 
+export const dynamic = 'force-dynamic';
+
 function parseCityParam(raw: string | null): CityCode | 'ALL' {
   if (raw === 'LKO' || raw === 'VNS' || raw === 'KNU') {
     return raw;
@@ -27,7 +29,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
     const db = await getDb();
     const publicState = await getPublicState(db, ref);
-    return NextResponse.json(publicState, { status: 200 });
+    return NextResponse.json(publicState, {
+      status: 200,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 
   const auth = requireOperator(request);
@@ -38,5 +43,8 @@ export async function GET(request: Request): Promise<NextResponse> {
   const db = await getDb();
   const cityCode = parseCityParam(url.searchParams.get('city'));
   const municipalState = await getMunicipalState(db, cityCode);
-  return NextResponse.json(municipalState, { status: 200 });
+  return NextResponse.json(municipalState, {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }

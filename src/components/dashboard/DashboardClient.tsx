@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -70,6 +70,14 @@ export function DashboardClient() {
   const [sseConnected, setSseConnected] = useState(false);
   const [simTickMs, setSimTickMs] = useState<number>(0);
 
+  const cityCodeRef = useRef<CityCode | 'ALL'>(cityCode);
+  const requestSeqRef = useRef<number>(0);
+  const activeFetchAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    cityCodeRef.current = cityCode;
+  }, [cityCode]);
+
   // Check operator session on mount
   useEffect(() => {
     let cancelled = false;
@@ -96,62 +104,56 @@ export function DashboardClient() {
     };
   }, []);
 
-  const fetchState = useCallback(
-    async (targetCity: CityCode | 'ALL' = cityCode) => {
-      setLoadingState(true);
-      try {
-        const res = await fetch(
-          `/api/state?city=${encodeURIComponent(targetCity)}`,
-          { cache: 'no-store' }
-        );
-        if (res.status === 401) {
-          setOperator(null);
-          setState(null);
-          return;
-        }
-        if (res.ok) {
-          const data = (await res.json()) as MunicipalStateDto;
-          setState(data);
-        }
-      } finally {
+  const fetchState = useCallback(async (targetCity?: CityCode | 'ALL') => {
+    const requestedCity = targetCity ?? cityCodeRef.current;
+    const seq = ++requestSeqRef.current;
+
+    activeFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    activeFetchAbortRef.current = controller;
+
+    setLoadingState(true);
+    try {
+      const res = await fetch(
+        `/api/state?city=${encodeURIComponent(requestedCity)}`,
+        { cache: 'no-store', signal: controller.signal }
+      );
+      if (seq !== requestSeqRef.current) return;
+      if (res.status === 401) {
+        setOperator(null);
+        setState(null);
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as MunicipalStateDto;
+        if (seq !== requestSeqRef.current) return;
+        setState(data);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+    } finally {
+      if (seq === requestSeqRef.current) {
         setLoadingState(false);
       }
-    },
-    [cityCode]
-  );
+    }
+  }, []);
 
   // Fetch municipal state whenever operator or city filter changes
   useEffect(() => {
     if (!operator) return;
-    let cancelled = false;
-
-    fetch(`/api/state?city=${encodeURIComponent(cityCode)}`, { cache: 'no-store' })
-      .then(async (res) => {
-        if (cancelled) return;
-        if (res.status === 401) {
-          setOperator(null);
-          setState(null);
-          return;
-        }
-        if (res.ok) {
-          const data = (await res.json()) as MunicipalStateDto;
-          if (!cancelled) setState(data);
-        }
-      })
-      .catch(() => undefined);
-
+    void fetchState(cityCode);
     return () => {
-      cancelled = true;
+      activeFetchAbortRef.current?.abort();
     };
-  }, [operator, cityCode]);
+  }, [operator, cityCode, fetchState]);
 
-  // Live SSE subscription when authenticated
+  // Live SSE subscription when authenticated (independent of cityCode to avoid reconnect churn)
   useEffect(() => {
     if (!operator) return;
     const eventSource = new EventSource('/api/stream');
 
     const handleRefreshEvent = () => {
-      void fetchState(cityCode);
+      void fetchState(cityCodeRef.current);
     };
 
     eventSource.addEventListener('connected', () => {
@@ -173,7 +175,7 @@ export function DashboardClient() {
       eventSource.close();
       setSseConnected(false);
     };
-  }, [operator, cityCode, fetchState]);
+  }, [operator, fetchState]);
 
   // 1s simulation tick for live fleet coordinates
   useEffect(() => {
@@ -192,10 +194,19 @@ export function DashboardClient() {
     return computeSimulationSnapshot(dispatch.routes, startMs, effectiveNowMs);
   }, [state?.latestDispatch, simTickMs]);
 
-  const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+  const handleLogout = () => {
+    activeFetchAbortRef.current?.abort();
     setOperator(null);
     setState(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3000);
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      keepalive: true,
+      signal: controller.signal,
+    })
+      .catch(() => undefined)
+      .finally(() => window.clearTimeout(timer));
   };
 
   if (!authChecked) {
@@ -342,7 +353,16 @@ export function DashboardClient() {
             {loadingState ? 'Loading municipal state...' : 'Initializing dashboard...'}
           </div>
         ) : (
-          <>
+          <div className={loadingState ? 'opacity-70 transition-opacity' : ''}>
+            {loadingState && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"
+              >
+                Updating data for {cityCode === 'ALL' ? 'All UP Cities' : cityCode}...
+              </div>
+            )}
             {activeTab === 'overview' && (
               <div
                 id="panel-overview"
@@ -409,7 +429,7 @@ export function DashboardClient() {
                 />
               </div>
             )}
-          </>
+          </div>
         )}
       </main>
     </div>
