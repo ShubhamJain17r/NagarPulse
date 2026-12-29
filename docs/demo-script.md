@@ -58,4 +58,4 @@ Open two browser tabs side-by-side (or mobile viewport for `/report` and desktop
 ## `2:30 – 2:50` | Architecture, Fallbacks & Impact
 
 > **Narration:**  
-> "Under the hood, NagarPulse UP runs pure, React-independent domain engines in TypeScript, backed by standard PostgreSQL SQL (Neon-ready in production, embedded PGlite zero-config locally), `@google/genai` multimodal triage with deterministic Devanagari/Hinglish/English fallback, and OSRM routing with UP road-circuity fallback—all verified by 60 Vitest tests and 8 Desktop + Mobile Playwright E2E tests. Thank you!"
+> "Under the hood, NagarPulse UP runs pure, React-independent domain engines in TypeScript, backed by standard PostgreSQL SQL (Neon-ready in production, embedded PGlite zero-config locally), `@google/genai` multimodal triage with deterministic Devanagari/Hinglish/English fallback, and OSRM routing with UP road-circuity fallback—all verified by 66 Vitest tests and 8 Desktop + Mobile Playwright E2E tests. Thank you!"

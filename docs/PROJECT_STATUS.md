@@ -2,33 +2,38 @@
 
 **Report Date:** 2026-12-29  
 **Workspace:** `/home/shubham/Projects/Hack UP`  
-**Active Integration Branch:** `develop` (all M0–M5 feature/test/fix/docs branches merged via `--no-ff`)  
-**Release Branch (`main`):** Untouched at baseline commit `e3f5a8c`
+**Active Integration Branch:** `develop` (all M0–M5 branches + live Neon/Vercel QA fixes merged; connected to `origin`)  
+**Release Branch (`main`):** Untouched at baseline commit `e3f5a8c`  
+**Live Staging URL (Vercel Production tracking `develop`):** `https://nagarpulse-theta.vercel.app`
 
 ---
 
 ## 1. Executive Summary
 
-All local engineering, database schema/seed implementation, security hardening, UI/PWA workflows, automated unit/integration tests, browser E2E tests, and hackathon submission documentation for **NagarPulse UP** are **complete and verified** on `develop`.
+All local engineering, database schema/seed implementation, security hardening, UI/PWA workflows, automated unit/integration tests, browser E2E tests, live Neon PostgreSQL provisioning (`small-credit-34872671`), Vercel Next.js deployment, live browser QA fixes, and hackathon submission documentation for **NagarPulse UP** are **complete on `develop`**.
 
-Because no external API keys, remote PostgreSQL connection strings, Docker daemon, or GitHub remote were supplied in the workspace environment, the platform runs deterministically out-of-the-box via embedded PostgreSQL (`@electric-sql/pglite`), deterministic bilingual civic triage (`local-fallback`), Haversine UP road-circuity routing (`approximate-fallback`), and an inline offline UP GeoJSON basemap—while preserving clean production bindings (`DATABASE_URL`, `GEMINI_API_KEY`, `OSRM_BASE_URL`, `SESSION_SECRET`) for immediate cloud deployment.
+Live QA on `https://nagarpulse-theta.vercel.app` caught and fixed:
+1. Vercel Framework Preset (`Other` -> `Next.js`) so all 3 Pages and 14 API routes deploy cleanly.
+2. Live Gemini triage model (`gemini-helium` timed out at `8000ms` / `503` -> switched default to `gemini-3.5-flash-lite`, verified `1.54s` structured JSON via Interactions API).
+3. SSE HTTP/2 stream lifetime (`maxDuration = 30`, graceful `20s` close + `retry: 5000`), `dynamic = 'force-dynamic'` + `no-store` on `/api/state`, race-safe city switching (`requestSeqRef` + `AbortController`), and instant optimistic logout.
+4. `WardPinPicker` pin label overlap on `/report` Step 2 (replaced colliding canvas pills with numbered pins + non-overlapping touch grid) and `MapPanel` orange `FIFO Baseline` visibility + one-click **Inspect Hotspots** selector.
 
 ---
 
 ## 2. Work Completed vs. Work Remaining
 
-### Work Completed (Local Engineering & Verification)
-- **M0 (Bootstrap & Git):** Configured Next.js `16.5.3` (Turbopack), strict TypeScript `6.0.3`, Tailwind CSS v4, ESLint, Vitest `5.1.2`, and `.env.example`; preserved `main` untouched at `e3f5a8c` and integrated all milestones onto `develop`.
-- **M1 (Domain Engines — `src/engine/`):** Implemented React/DOM-free TypeScript engines for H3 Resolution 8 multi-signal clustering (`<= 850m` + ring-1 + exact category + `<= 72h`), explainable `0–100` priority scoring, OSRM client with `200`-entry LRU+TTL cache and UP circuity fallback, shared-set FIFO vs. Clarke-Wright Savings + Urgency-Aware 2-Opt + Relocate/Swap solver with mathematical dominance floor, deterministic 1s fleet simulation with 180s servicing & NaN guards, and `@google/genai` Interactions API triage with bilingual Devanagari/Hinglish/English fallback and immutable human override diffs.
+### Work Completed (Local Engineering, Cloud Integration & Live QA)
+- **M0 (Bootstrap & Git):** Configured Next.js `16.5.3` (Turbopack), strict TypeScript `6.0.3`, Tailwind CSS v4, ESLint, Vitest `5.1.2`, and `.env.example`; preserved `main` untouched at `e3f5a8c` and pushed `main` + `develop` to `git@github.com:ShubhamJain17r/NagarPulse.git`.
+- **M1 (Domain Engines — `src/engine/`):** Implemented React/DOM-free TypeScript engines for H3 Resolution 8 multi-signal clustering (`<= 850m` + ring-1 + exact category + `<= 72h`), explainable `0–100` priority scoring, OSRM client with `200`-entry LRU+TTL cache and UP circuity fallback, shared-set FIFO vs. Clarke-Wright Savings + Urgency-Aware 2-Opt + Relocate/Swap solver with mathematical dominance floor, deterministic 1s fleet simulation with 180s servicing & NaN guards, and `@google/genai` Interactions API triage (`gemini-3.5-flash-lite`) with bilingual Devanagari/Hinglish/English fallback and immutable human override diffs.
 - **M2 (Persistence, UP Datasets & Security):** Built `db/migrations/001_init.sql` (7 tables, 6 indexes), dual `pg.Pool` + `@electric-sql/pglite` driver (`globalThis.__nagarpulseDb`), UP urban/rural datasets (Lucknow, Varanasi, Kanpur), transactional repository with Crockford Base32 reference codes and `ON CONFLICT (idempotency_key) DO NOTHING`, HMAC-SHA256 cookie auth (`dispatcher` vs `admin` RBAC, fail-closed prod secret), sliding-window `429` rate limiter, `413` raw body & JPEG/PNG/WebP magic-byte image validation, SSE bus with abort cleanup, and all 14 API route handlers.
-- **M3 (Citizen PWA & Municipal Dashboard):** Built Hindi-first 3-step `/report` PWA (`समस्या चुनें`, `जगह बताएं` urban + rural cascade + GPS + privacy toggle, `जानकारी दें` voice + photo), `public/sw.js` offline caching, IndexedDB offline draft queue (halting auto-retry on `400`/`413`/`422`), PII-free reference lookup, and 5-tab `/` operator dashboard with `MapLibre GL v6` + `@deck.gl/core` `Deck` overlay (plus local `public/maplibre-gl-worker.mjs` and `Fallback2DSvgMap`), live SSE sync, 1s fleet simulation, and `DEMO DATA` / `SIMULATED FLEET` badges.
-- **M4 (Automated & Browser Verification):** Verified `tsc --noEmit`, `eslint .`, `next build`, `db:migrate && db:seed`, **66/66 Vitest tests across 6 files**, and **8/8 Playwright Chromium E2E tests** across Desktop (`1280x800`) and Mobile (`390x844`) with SwiftShader WebGL.
-- **M5 (Hackathon Deliverables & Gate 2 Repairs):** Authored `README.md` and all 8 tracking/submission documents in `docs/`. Following Gate 2 review & challenging, resolved VRP coverage-parity & OSRM 15s negative-TTL caching (`fix/vrp-coverage`), hardened public lookup rate limiting & whitespace image payload trimming (`fix/api-hardening`), and added 6 permanent regression tests (`test/gate2-regressions`) synced via `docs/final-qa-sync`.
+- **M3 (Citizen PWA & Municipal Dashboard):** Built Hindi-first 3-step `/report` PWA (`समस्या चुनें`, `जगह बताएं` urban + rural cascade + non-overlapping `WardPinPicker` + GPS + privacy toggle, `जानकारी दें` voice + photo), `public/sw.js` offline caching, IndexedDB offline draft queue (halting auto-retry on `400`/`413`/`422`), PII-free reference lookup, and 5-tab `/` operator dashboard with `MapLibre GL v6` + `@deck.gl/core` `Deck` overlay (plus local `public/maplibre-gl-worker.mjs`, `Fallback2DSvgMap`, high-contrast orange `FIFO Baseline`, and **Inspect Hotspots** bar), live SSE sync, 1s fleet simulation, and `DEMO DATA` / `SIMULATED FLEET` badges.
+- **M4 (Automated & Browser Verification):** Verified `tsc --noEmit`, `eslint .`, `next build`, `db:migrate && db:seed` on **Neon PostgreSQL** (`locations=20`, `incidents=18`, `vehicles=6`, `clusters=16`), **66/66 Vitest tests across 6 files**, **8/8 Playwright Chromium E2E tests** across Desktop (`1280x800`) and Mobile (`390x844`), and live browser QA on `https://nagarpulse-theta.vercel.app`.
+- **M5 (Hackathon Deliverables & Team Plan):** Authored `README.md`, all 8 core `docs/*.md` files, `docs/USABILITY_TESTING_GUIDE.md`, and `docs/TEAMMATE_TASKS.md` (zero-code-risk Markdown-only split for 3 teammates). Synced `60` -> `66` Vitest test count across `docs/demo-script.md` and `docs/DEVELOPMENT_ENVIRONMENT.md`.
 
-### Work Remaining (External / Credential-Dependent Actions Only)
-- Supplying live cloud credentials (`DATABASE_URL`, `GEMINI_API_KEY`, `SESSION_SECRET`, optional `OSRM_BASE_URL`) and running live-key smoke verification against Neon / Google AI Studio / OSRM.
-- Configuring a GitHub remote (`origin`), pushing `main` and `develop`, setting branch protection rules, and opening/merging the final release PR from `develop` → `main` when approved.
-- Performing any manual Vercel / Google Cloud Run / Antigravity Marketplace UI deployment actions.
+### Work Remaining (Human Collaboration & Final Release)
+- Collect PRs from the 3 teammates (`docs/TEAMMATE_TASKS.md`) into `develop`.
+- Finalize `release/v1.0.0` PR from `develop` → `main`, merge after approval, and switch Vercel Production Branch tracking back to `main`.
+- Optional: provision a dedicated `OSRM_BASE_URL` for real UP road-network routing (currently labeled `Approximate Fallback`).
 
 ---
 

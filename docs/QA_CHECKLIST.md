@@ -53,3 +53,15 @@ All automated, database, API security, and browser end-to-end checks below were 
 - [x] Role boundary verified (`403 Forbidden`) for `dispatcher` calling `admin` endpoints.
 - [x] Zero PII (`reporterName`, `reporterPhone`) or raw base64 image blobs leaked on public routes, `/api/state` JSON, or SSE broadcasts.
 - [x] `DEMO DATA` and `SIMULATED FLEET` indicators visibly rendered across seeded/simulated screens.
+
+---
+
+## 5. Live Cloud Verification (Neon PostgreSQL + Vercel Production `develop`)
+
+- **Neon PostgreSQL (`small-credit-34872671`):** Migrated (`applied=1, skipped=0`) and seeded (`seeded=true, locations=20, incidents=18, vehicles=6, clusters=16`) via `postgres-pg`.
+- **Vercel Deployment (`https://nagarpulse-theta.vercel.app`):** Fixed Framework Preset from `Other` to `Next.js` (deployment `3M8aLJPLR7Qg4eXMZmMC7nqnyTYs` **Ready**, 3 Pages + 14 API Functions).
+- **Live Browser Audit Findings & Fixes (2026-12-29):**
+  - Switched default Gemini model from `gemini-helium` (timed out at `8000ms` / `503`) to `gemini-3.5-flash-lite` (verified `1541ms` structured JSON response).
+  - Hardened `/api/stream` (`maxDuration = 30`, graceful `20s` close + `retry: 5000`), `/api/state` (`force-dynamic` + `no-store`), `DashboardClient` (`cityCodeRef`, `requestSeqRef` + `AbortController`, instant optimistic logout).
+  - Redesigned `WardPinPicker` (numbered non-overlapping canvas pins + responsive touch grid) and enhanced `MapPanel` (bright orange `FIFO Baseline` polyline + legend + **Inspect Hotspots** quick-select bar).
+  - Citizen submission (`NP-LKO-2MVQKT`), lookup (valid/invalid/404), operator `Verify / Override` (`Human Override`), `Resolve`, `Optimize Dispatch (LKO)`, dispatcher `403`/disabled controls, and admin `Export Audit Log` (`nagarpulse-audit-lko.json`) verified end-to-end against live Neon.

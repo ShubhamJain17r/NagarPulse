@@ -97,7 +97,7 @@ npm run build        # Production build (next build)
 npm run start        # Serve production build
 npm run typecheck    # Strict TypeScript check (tsc --noEmit)
 npm run lint         # ESLint across repository (eslint .)
-npm test             # Run all 6 Vitest suites (60 tests)
+npm test             # Run all 6 Vitest suites (66 tests)
 npm run test:e2e     # Run Playwright E2E across Desktop (1280x800) & Mobile (390x844)
 npm run db:migrate   # Apply db/migrations/*.sql idempotently
 npm run db:seed      # Seed Lucknow, Varanasi, Kanpur + rural UP demo dataset
