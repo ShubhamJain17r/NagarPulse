@@ -1,0 +1,95 @@
+import { requireOperator } from '@/lib/auth';
+import { subscribeSse, SseEvent } from '@/lib/sse-bus';
+
+export const dynamic = 'force-dynamic';
+const HEARTBEAT_INTERVAL_MS = 15_000;
+
+function encodeSseFrame(eventName: string, data: unknown): Uint8Array {
+  const encoder = new TextEncoder();
+  return encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+export async function GET(request: Request): Promise<Response> {
+  const auth = requireOperator(request);
+  if (!auth.ok) {
+    return auth.response;
+  }
+
+  let cleanup = (): void => undefined;
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+      let unsubscribe: (() => void) | undefined;
+
+      cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (heartbeatTimer !== undefined) {
+          clearInterval(heartbeatTimer);
+          heartbeatTimer = undefined;
+        }
+        if (unsubscribe) {
+          unsubscribe();
+          unsubscribe = undefined;
+        }
+        request.signal.removeEventListener('abort', cleanup);
+        try {
+          controller.close();
+        } catch {
+          // Stream may already be closed
+        }
+      };
+
+      request.signal.addEventListener('abort', cleanup, { once: true });
+
+      const safeEnqueue = (chunk: Uint8Array): void => {
+        if (closed) return;
+        try {
+          controller.enqueue(chunk);
+        } catch {
+          cleanup();
+        }
+      };
+
+      safeEnqueue(
+        encodeSseFrame('connected', {
+          operatorId: auth.operator.id,
+          role: auth.operator.role,
+          timestamp: new Date().toISOString(),
+        })
+      );
+
+      unsubscribe = subscribeSse((event: SseEvent) => {
+        safeEnqueue(encodeSseFrame(event.type, event));
+      });
+
+      heartbeatTimer = setInterval(() => {
+        safeEnqueue(
+          encodeSseFrame('heartbeat', {
+            timestamp: new Date().toISOString(),
+          })
+        );
+      }, HEARTBEAT_INTERVAL_MS);
+
+      // Handle already-aborted requests cleanly
+      if (request.signal.aborted) {
+        cleanup();
+      }
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
