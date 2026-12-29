@@ -26,12 +26,14 @@ export async function POST(request: Request): Promise<NextResponse> {
   const { title, description, language, addressLabel, imageDataUrl, imageBase64, imageMime } =
     parsed.data;
 
-  const rawImage = imageDataUrl || imageBase64;
+  const rawImage =
+    (imageDataUrl?.trim() ? imageDataUrl : undefined) ??
+    (imageBase64?.trim() ? imageBase64 : undefined);
   let validatedImage:
     | { mime: string; base64: string; sizeBytes: number; dataUrl: string }
     | undefined;
 
-  if (rawImage && rawImage.trim().length > 0) {
+  if (rawImage) {
     const imgCheck = validateUploadedImage(rawImage, imageMime);
     if (!imgCheck.ok) {
       return NextResponse.json({ error: imgCheck.error }, { status: imgCheck.status });
