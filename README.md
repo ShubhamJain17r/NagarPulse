@@ -2,7 +2,11 @@
 
 **GIS Civic Problem Reporting & Municipal Response Platform for Uttar Pradesh**
 
-NagarPulse UP connects an **everyday Hindi-first, offline-capable Citizen PWA (`/report`)** with a **role-gated Municipal Command Dashboard (`/`)** powered by H3 spatial clustering, explainable `0–100` priority scoring, multimodal Gemini AI triage (with bilingual local fallback), capacity-constrained CVRP dispatch optimization (Clarke-Wright + Urgency-Aware 2-Opt vs. FIFO baseline), and PostgreSQL persistence (`pg` / embedded PGlite).
+**Live Deployment (Vercel):** [https://nagarpulse-theta.vercel.app](https://nagarpulse-theta.vercel.app)  
+- Citizen PWA (Hindi-first): [https://nagarpulse-theta.vercel.app/report](https://nagarpulse-theta.vercel.app/report)  
+- Municipal Command Dashboard: [https://nagarpulse-theta.vercel.app/](https://nagarpulse-theta.vercel.app/)
+
+NagarPulse UP connects an **everyday Hindi-first, offline-capable Citizen PWA (`/report`)** with a **role-gated Municipal Command Dashboard (`/`)** powered by H3 spatial clustering, explainable `0–100` priority scoring, multimodal Gemini AI triage (with bilingual local fallback), capacity-constrained CVRP dispatch optimization (Clarke-Wright + Urgency-Aware 2-Opt vs. FIFO baseline), and PostgreSQL persistence (`pg` / Neon / embedded PGlite).
 
 ---
 
@@ -80,7 +84,7 @@ npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile
 | :--- | :--- | :--- |
 | `DATABASE_URL` | Embedded PGlite (`.data/pglite`, or `memory://` in tests) | PostgreSQL / Neon connection string |
 | `GEMINI_API_KEY` | Deterministic bilingual `local-fallback` | Google GenAI API key for `@google/genai` Interactions API |
-| `GEMINI_MODEL` | `gemini-helium` | Gemini model identifier |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model identifier |
 | `OSRM_BASE_URL` | Haversine $\times 1.32$ UP road circuity at `28 km/h` | Optional OSRM routing server base URL |
 | `SESSION_SECRET` | Dev fallback secret (required `>= 16` chars in prod) | HMAC-SHA256 signing secret for `nagarpulse_session` |
 | `ALLOW_DEMO_SESSION_SECRET` | `false` | Set `true` only for demo production builds without `SESSION_SECRET` |
@@ -113,18 +117,24 @@ npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile
 
 ## Documentation Index
 
+### Hackathon Submission & Release Docs (`main` & `develop`)
 - [`docs/architecture.md`](./docs/architecture.md) — System architecture, data-flow & schema diagrams, H3/CVRP/Gemini math, wireframes, and deployment guide
-- [`docs/DECISIONS.md`](./docs/DECISIONS.md) — ADRs 001–006 (including Neon vs. Supabase evaluation & MapLibre/deck.gl integration)
-- [`docs/DEVELOPMENT_ENVIRONMENT.md`](./docs/DEVELOPMENT_ENVIRONMENT.md) — Tooling, PGlite/Docker setup, proxy notes, and env configuration
-- [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) — Git workflow, engine boundary rules, security/PII checklist, and PR gates
-- [`docs/IMPLEMENTATION_CHECKLIST.md`](./docs/IMPLEMENTATION_CHECKLIST.md) — M0–M5 & R1–R5 implementation map
-- [`docs/QA_CHECKLIST.md`](./docs/QA_CHECKLIST.md) — Verified build, Vitest (66 tests), Playwright E2E (8 tests), and security/RBAC audit
 - [`docs/demo-script.md`](./docs/demo-script.md) — 2:40 live/recorded hackathon demonstration script
-- [`docs/PROJECT_STATUS.md`](./docs/PROJECT_STATUS.md) — Full R1/R5 status report, blockers, and next steps
+- [`docs/GEO_DATA_PROVENANCE.md`](./docs/GEO_DATA_PROVENANCE.md) — UP urban/rural location inventory, OSM/Census/LGD attribution, and `DEMO DATA` disclaimers
+- [`docs/USABILITY_RESULTS.md`](./docs/USABILITY_RESULTS.md) — Mobile/desktop UX audit results and real-user Hindi walkthrough log
+- [`docs/DECISIONS.md`](./docs/DECISIONS.md) — ADRs 001–006 (Neon vs. Supabase, Gemini Interactions API, MapLibre/deck.gl integration)
+- [`docs/QA_CHECKLIST.md`](./docs/QA_CHECKLIST.md) — Verified build, Vitest, Playwright E2E, live Vercel/Neon QA, and security/RBAC audit
+
+### Development-Phase Docs (`develop` branch only)
+- `docs/PROJECT_STATUS.md` — Detailed milestone status, live QA log, and next steps
+- `docs/IMPLEMENTATION_CHECKLIST.md` — M0–M5 & R1–R5 implementation map
+- `docs/DEVELOPMENT_ENVIRONMENT.md` — Tooling, PGlite/Docker setup, proxy notes, and env configuration
+- `docs/CONTRIBUTING.md` — Git workflow, engine boundary rules, security/PII checklist, and PR gates
+- `docs/USABILITY_TESTING_GUIDE.md` — 6-step Hindi phone walkthrough script for testers
 
 ---
 
-## Contributors
+## Contributors & Development Disclosure
 
-- **Shubham Jain** (`ShubhamJain17r`) — Lead Developer / Hackathon Author *(local Git commits authored under `ShubhamJain17r`)*
-- *Note for team & GitHub setup:* This repository is currently local-only (no `origin` remote configured). Once pushed to GitHub, add additional human team contributors, mentors, and reviewer handles here.
+- **Shubham Jain** (`ShubhamJain17r`) — Project Lead, Product Architecture, Neon/Vercel Deployment, Live QA & Hackathon Submission ([GitHub](https://github.com/ShubhamJain17r/NagarPulse))
+- **AI-Assisted Engineering Disclosure:** Core implementation, test suites, documentation scaffolding, and automated browser QA were developed collaboratively with AI coding assistance (Google Antigravity multi-agent workflow), reviewed and validated against live Neon PostgreSQL, live Gemini API (`gemini-3.5-flash-lite`), and Vercel Production deployment.
