@@ -64,6 +64,13 @@ test.describe('Citizen PWA (/report)', () => {
     await page.getByTestId('step2-next-btn').click();
 
     await expect(page.getByTestId('citizen-step-3')).toBeVisible();
+    await expect(page.getByTestId('clear-description-btn')).toHaveCount(0);
+    await page.locator('#incident-description-input').fill('गलत बोला गया टेक्स्ट');
+    await expect(page.getByTestId('clear-description-btn')).toBeVisible();
+    await page.getByTestId('clear-description-btn').click();
+    await expect(page.locator('#incident-description-input')).toHaveValue('');
+    await expect(page.getByTestId('clear-description-btn')).toHaveCount(0);
+
     await page
       .locator('#incident-description-input')
       .fill('हजरतगंज में नाली जाम है और सड़क पर गंदा पानी भर गया है');

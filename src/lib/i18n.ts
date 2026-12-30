@@ -61,6 +61,8 @@ export interface CitizenDictionary {
   voiceStop: string;
   voiceListening: string;
   voiceUnsupported: string;
+  voiceRerecord: string;
+  clearDescription: string;
   photoLabel: string;
   photoHint: string;
   photoTooLarge: string;
@@ -163,6 +165,8 @@ const HI_DICT: CitizenDictionary = {
   voiceStop: 'सुनना बंद करें',
   voiceListening: 'सुन रहे हैं... साफ़ बोलें',
   voiceUnsupported: 'इस डिवाइस पर आवाज़ से लिखने की सुविधा उपलब्ध नहीं है',
+  voiceRerecord: 'दोबारा बोलें',
+  clearDescription: 'मिटाएँ',
   photoLabel: 'फ़ोटो जोड़ें (वैकल्पिक, अधिकतम 2 MB)',
   photoHint: 'केवल JPG, PNG या WebP फ़ोटो स्वीकार हैं',
   photoTooLarge: 'फ़ोटो 2 MB से बड़ी है। कृपया छोटी फ़ोटो चुनें।',
@@ -318,6 +322,8 @@ const EN_DICT: CitizenDictionary = {
   voiceStop: 'Stop Listening',
   voiceListening: 'Listening... speak clearly',
   voiceUnsupported: 'Voice typing is not supported on this browser',
+  voiceRerecord: 'Re-record',
+  clearDescription: 'Clear',
   photoLabel: 'Attach Photo (optional, max 2 MB)',
   photoHint: 'Accepted formats: JPG, PNG, or WebP',
   photoTooLarge: 'Photo exceeds 2 MB. Please choose a smaller image.',

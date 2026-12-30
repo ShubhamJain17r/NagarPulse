@@ -14,6 +14,7 @@ import {
   Lock,
   Mic,
   MicOff,
+  RotateCcw,
   ShieldAlert,
   Trash,
   Wrench,
@@ -379,19 +380,13 @@ export function CitizenReportClient() {
     );
   };
 
-  const handleToggleVoice = () => {
+  const startVoiceRecognition = () => {
     const w = window as unknown as {
       SpeechRecognition?: SpeechRecognitionCtor;
       webkitSpeechRecognition?: SpeechRecognitionCtor;
     };
     const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Ctor) {
-      return;
-    }
-
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
       return;
     }
 
@@ -418,6 +413,32 @@ export function CitizenReportClient() {
     } catch {
       setIsListening(false);
     }
+  };
+
+  const handleToggleVoice = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+    startVoiceRecognition();
+  };
+
+  const handleClearDescription = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+    setDescription('');
+  };
+
+  const handleRerecordVoice = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+    setDescription('');
+    startVoiceRecognition();
   };
 
   const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1278,28 +1299,55 @@ export function CitizenReportClient() {
                         {dict.descriptionFieldLabel}
                       </label>
 
-                      {speechSupported ? (
-                        <button
-                          type="button"
-                          onClick={handleToggleVoice}
-                          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                            isListening
-                              ? 'border-red-400 bg-red-50 text-red-800'
-                              : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                          }`}
-                        >
-                          {isListening ? (
-                            <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
-                          ) : (
-                            <Mic className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                          )}
-                          {isListening ? dict.voiceStop : dict.voiceStart}
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-500">
-                          {dict.voiceUnsupported}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {speechSupported ? (
+                          <button
+                            type="button"
+                            onClick={handleToggleVoice}
+                            data-testid="voice-toggle-btn"
+                            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                              isListening
+                                ? 'border-red-400 bg-red-50 text-red-800'
+                                : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                            }`}
+                          >
+                            {isListening ? (
+                              <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Mic className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                            )}
+                            {isListening ? dict.voiceStop : dict.voiceStart}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-slate-500">
+                            {dict.voiceUnsupported}
+                          </span>
+                        )}
+
+                        {speechSupported && description.trim().length > 0 && !isListening && (
+                          <button
+                            type="button"
+                            onClick={handleRerecordVoice}
+                            data-testid="rerecord-voice-btn"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
+                            {dict.voiceRerecord}
+                          </button>
+                        )}
+
+                        {description.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearDescription}
+                            data-testid="clear-description-btn"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            {dict.clearDescription}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {isListening && (
