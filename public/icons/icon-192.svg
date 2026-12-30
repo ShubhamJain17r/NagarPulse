@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" role="img" aria-label="NagarPulse UP Icon">
+  <rect width="192" height="192" rx="40" fill="#0f172a" />
+  <circle cx="96" cy="84" r="52" fill="#1e293b" stroke="#f59e0b" stroke-width="6" />
+  <path d="M96 38c-21 0-38 17-38 38 0 26.5 38 68 38 68s38-41.5 38-68c0-21-17-38-38-38z" fill="#f59e0b" />
+  <path d="M68 76h12l8-16 14 32 10-16h12" fill="none" stroke="#0f172a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
