@@ -19,10 +19,11 @@ All automated, database, API security, and browser end-to-end checks below were 
 ## 2. Vitest Unit & Integration Suite (`npm test`)
 
 **Command:** `npm test` (`vitest run`)  
-**Result:** **6 test files passed (6/6), 66 tests passed (66/66)**
+**Result:** **7 test files passed (7/7), 68 tests passed (68/68)**
 
 | Test File | Tests | Verified Scope |
 | :--- | :---: | :--- |
+| `tests/engine/pin-layout.test.ts` | 2 | Deterministic pairwise pin repulsion for Lucknow's 8 urban wards (`>= 10.5%` separation on `390px` mobile, zero `NaN` on coincident coords) |
 | `tests/engine/spatial.test.ts` | 14 | Zero React/Next/DOM imports in `src/engine/`, H3 Res-8 indexing & `k=1` disk, `cellsToMultiPolygon` closed `[lng, lat]` rings, multi-signal clustering (prevents cross-category & >72h false merges), explainable `0–100` priority score breakdown |
 | `tests/engine/vrp.test.ts` | 15 | Vehicle capability matching, capacity/feasibility rejections, shared assignable-cluster pre-filter with 100% coverage parity & `optimizedCompositeCost <= baselineCompositeCost` dominance invariant (including capability packing, capacity fragmentation & 50-trial property regressions), OSRM `lng,lat` order, `< 2` waypoints short-circuit, LRU eviction on cache hit, 15s negative TTL on transient OSRM failures, 5xx retries vs. 4xx non-retry, per-leg `NoRoute` fallback & `approximate-fallback` labeling |
 | `tests/engine/simulation.test.ts` | 5 | Deterministic snapshots, `nowMs < simulationStartedAtMs` clamp, 0-stop depot state, zero-distance segment `NaN` guards, 180s stop servicing pause & return-to-depot lifecycle |
@@ -36,10 +37,11 @@ All automated, database, API security, and browser end-to-end checks below were 
 
 **Command:** `npm run test:e2e` (`playwright test` against production build `npm run start -- -p 3100` using fresh `.data/pglite-e2e` and SwiftShader WebGL)  
 **Viewports:** `desktop-chromium` (`1280x800`) and `mobile-chromium` (`390x844`, Pixel 5)  
-**Result:** **8 tests passed (8/8) in 45.0s**, zero `pageerror` / `console.error` failures.
+**Result:** **10 tests passed (10/10) in 32.1s**, zero `pageerror` / `console.error` failures.
 
 | Spec & Test Case | Viewports | Verified End-to-End Behaviors |
 | :--- | :--- | :--- |
+| `tests/e2e/citizen-report.spec.ts` — *navigates cleanly from /report header link to / Operator Login Gate without stalling* | Desktop + Mobile | Clicks `header a[href="/"]` from `/report` and verifies `Operator Sign In` gate loads cleanly without hanging on session check |
 | `tests/e2e/citizen-report.spec.ts` — *defaults to everyday Hindi, toggles Hindi/English, and submits urban & private rural reports with PNG upload and PII-free lookup* | Desktop + Mobile | Default `lang="hi"`, zero technical jargon (`H3`, `CVRP`, `PostgreSQL`, `PGlite`, `GeoJSON`, `OSRM`, `2-Opt`), `हिंदी/English` toggle, 3-step urban flow + 1x1 PNG upload + preview, high-entropy `NP-LKO-*` lookup without `reporterName`/`reporterPhone`, rural `District → Block → GP → Village` cascade + `isPrivate` masking (`NP-VNS-*` omits `title`, `description`, `addressLabel`) |
 | `tests/e2e/citizen-report.spec.ts` — *caches /report via Service Worker, reloads cleanly offline, queues draft, and auto-syncs idempotently online* | Desktop + Mobile | `navigator.serviceWorker.controller` active, offline `page.reload()` renders `/report` with offline banner, offline draft queued in IndexedDB, `online` event triggers idempotent sync & clears draft bar with new `NP-LKO-*` reference |
 | `tests/e2e/citizen-report.spec.ts` — *marks 4xx validation failure on draft retry as needs_edit without endless retries* | Desktop + Mobile | Mocked HTTP `400` on `/api/incidents` marks draft `सुधार ज़रूरी है` (`needs_edit`), stops after exactly `1` POST attempt, allows draft deletion |

@@ -27,12 +27,16 @@ Live QA on `https://nagarpulse-theta.vercel.app` caught and fixed:
 - **M1 (Domain Engines — `src/engine/`):** Implemented React/DOM-free TypeScript engines for H3 Resolution 8 multi-signal clustering (`<= 850m` + ring-1 + exact category + `<= 72h`), explainable `0–100` priority scoring, OSRM client with `200`-entry LRU+TTL cache and UP circuity fallback, shared-set FIFO vs. Clarke-Wright Savings + Urgency-Aware 2-Opt + Relocate/Swap solver with mathematical dominance floor, deterministic 1s fleet simulation with 180s servicing & NaN guards, and `@google/genai` Interactions API triage (`gemini-3.5-flash-lite`) with bilingual Devanagari/Hinglish/English fallback and immutable human override diffs.
 - **M2 (Persistence, UP Datasets & Security):** Built `db/migrations/001_init.sql` (7 tables, 6 indexes), dual `pg.Pool` + `@electric-sql/pglite` driver (`globalThis.__nagarpulseDb`), UP urban/rural datasets (Lucknow, Varanasi, Kanpur), transactional repository with Crockford Base32 reference codes and `ON CONFLICT (idempotency_key) DO NOTHING`, HMAC-SHA256 cookie auth (`dispatcher` vs `admin` RBAC, fail-closed prod secret), sliding-window `429` rate limiter, `413` raw body & JPEG/PNG/WebP magic-byte image validation, SSE bus with abort cleanup, and all 14 API route handlers.
 - **M3 (Citizen PWA & Municipal Dashboard):** Built Hindi-first 3-step `/report` PWA (`समस्या चुनें`, `जगह बताएं` urban + rural cascade + non-overlapping `WardPinPicker` + GPS + privacy toggle, `जानकारी दें` voice + photo), `public/sw.js` offline caching, IndexedDB offline draft queue (halting auto-retry on `400`/`413`/`422`), PII-free reference lookup, and 5-tab `/` operator dashboard with `MapLibre GL v6` + `@deck.gl/core` `Deck` overlay (plus local `public/maplibre-gl-worker.mjs`, `Fallback2DSvgMap`, high-contrast orange `FIFO Baseline`, and **Inspect Hotspots** bar), live SSE sync, 1s fleet simulation, and `DEMO DATA` / `SIMULATED FLEET` badges.
-- **M4 (Automated & Browser Verification):** Verified `tsc --noEmit`, `eslint .`, `next build`, `db:migrate && db:seed` on **Neon PostgreSQL** (`locations=20`, `incidents=18`, `vehicles=6`, `clusters=16`), **66/66 Vitest tests across 6 files**, **8/8 Playwright Chromium E2E tests** across Desktop (`1280x800`) and Mobile (`390x844`), and live browser QA on `https://nagarpulse-theta.vercel.app`.
-- **M5 (Hackathon Deliverables & Team Plan):** Authored `README.md`, all 8 core `docs/*.md` files, `docs/USABILITY_TESTING_GUIDE.md`, and `docs/TEAMMATE_TASKS.md` (zero-code-risk Markdown-only split for 3 teammates). Synced `60` -> `66` Vitest test count across `docs/demo-script.md` and `docs/DEVELOPMENT_ENVIRONMENT.md`.
+- **M4 (Automated & Browser Verification):** Verified `tsc --noEmit`, `eslint .`, `next build`, `db:migrate && db:seed` on **Neon PostgreSQL** (`locations=20`, `incidents=18`, `vehicles=6`, `clusters=16`), **68/68 Vitest tests across 7 files**, **10/10 Playwright Chromium E2E tests** across Desktop (`1280x800`) and Mobile (`390x844`), and live browser QA on `https://nagarpulse-theta.vercel.app`.
+- **M5 (Hackathon Deliverables & Repo Cleanup):** Removed 3 unused dependencies (`@deck.gl/mapbox`, `@deck.gl/geo-layers`, `@neon/env` — 59 packages removed) and obsolete `docs/TEAMMATE_TASKS.md`; added `docs/GEO_DATA_PROVENANCE.md` and `docs/USABILITY_RESULTS.md`; refreshed `README.md` (solo attribution + AI-assisted disclosure + `main` vs `develop` doc split) and `docs/demo-script.md`.
 
-### Work Remaining (Human Collaboration & Final Release)
-- Collect PRs from the 3 teammates (`docs/TEAMMATE_TASKS.md`) into `develop`.
-- Finalize `release/v1.0.0` PR from `develop` → `main`, merge after approval, and switch Vercel Production Branch tracking back to `main`.
+### Branch Curation Policy (`main` vs. `develop`)
+- **Kept on `main` (Hackathon Release):** Runnable app (`src/`, `db/`, `public/`, `scripts/`, `tests/`), configs (`package.json`, `neon.ts`, etc.), `README.md`, `docs/architecture.md`, `docs/demo-script.md`, `docs/GEO_DATA_PROVENANCE.md`, `docs/USABILITY_RESULTS.md`, `docs/DECISIONS.md`, and `docs/QA_CHECKLIST.md`.
+- **Kept on `develop` only (Development Phase):** `AGENTS.md`, `docs/PROJECT_STATUS.md`, `docs/IMPLEMENTATION_CHECKLIST.md`, `docs/DEVELOPMENT_ENVIRONMENT.md`, `docs/CONTRIBUTING.md`, and `docs/USABILITY_TESTING_GUIDE.md`.
+
+### Work Remaining (Final Release Only)
+- Conduct the optional 5-minute real-user Hindi phone walkthrough and add genuine observations to `docs/USABILITY_RESULTS.md`.
+- Cut `release/v1.0.0` (removing the dev-phase docs listed above from the release commit so `main` stays hackathon-focused), merge into `main`, tag `v1.0.0`, and switch Vercel Production Branch tracking back to `main`.
 - Optional: provision a dedicated `OSRM_BASE_URL` for real UP road-network routing (currently labeled `Approximate Fallback`).
 
 ---
@@ -47,8 +51,8 @@ Live QA on `https://nagarpulse-theta.vercel.app` caught and fixed:
 | **R4** | Hindi-first `/report` PWA (rural/urban, offline queue, PII-free lookup) & `/` 5-tab dashboard (MapLibre/deck.gl, FIFO vs CW 2-Opt, triage/resolve) | **DONE** | Verified end-to-end across Desktop (`1280x800`) & Mobile (`390x844`) in Playwright |
 | **R5** | Hackathon submission deliverables (`architecture.md`, `demo-script.md`, `README.md`, status report) | **DONE** | All deliverables completed on `docs/hackathon-deliverables` & synced via `docs/final-qa-sync` into `develop` |
 | **AC-1** | `tsc --noEmit`, `eslint .`, `next build` pass with zero errors | **PASS** | All three exited `0` cleanly |
-| **AC-2** | Vitest unit & integration suites pass | **PASS** | `6/6` files, `66/66` tests passed |
-| **AC-3** | Playwright browser verification passes across `/report` and `/` at mobile & desktop viewports | **PASS** | `8/8` tests passed (`45.0s`), zero console/page errors |
+| **AC-2** | Vitest unit & integration suites pass | **PASS** | `7/7` files, `68/68` tests passed (includes `pin-layout.test.ts` regression tests) |
+| **AC-3** | Playwright browser verification passes across `/report` and `/` at mobile & desktop viewports | **PASS** | `10/10` tests passed (`32.1s`, includes `/report` → `/` nav regression check), zero console/page errors |
 | **AC-4** | Local Git workflow clean, `main` untouched, `DEMO DATA` labeled, `QA_CHECKLIST.md` & `PROJECT_STATUS.md` factual | **PASS** | Verified against actual repo state and command logs |
 
 ---
