@@ -4,6 +4,11 @@ import { MapPin } from 'lucide-react';
 import type { UpLocationRecord } from '@/data/up-locations';
 import { UP_CITIES } from '@/data/up-locations';
 import type { AreaType, CityCode } from '@/engine/types';
+import {
+  computeNonOverlappingPins,
+  computePinBoundingBox,
+  projectToPercent,
+} from '@/lib/pin-layout';
 
 interface WardPinPickerProps {
   cityCode: CityCode;
@@ -39,29 +44,13 @@ export function WardPinPicker({
   const displayLocations = matchingLocations.length > 0 ? matchingLocations : cityLocations;
 
   const cityCenter = UP_CITIES[cityCode];
-  // Compute bounding box from the active area locations so pins spread cleanly across the canvas
+  // Compute bounding box from active area locations and separate visual pins deterministically
   const bboxLocations = displayLocations.length > 0 ? displayLocations : cityLocations;
-  const lats = [...bboxLocations.map((l) => l.lat), lat];
-  const lngs = [...bboxLocations.map((l) => l.lng), lng];
+  const box = computePinBoundingBox(bboxLocations, { lat, lng });
+  const pinLayout = computeNonOverlappingPins(displayLocations, box, 11.5);
 
-  const minLat = Math.min(...lats) - 0.02;
-  const maxLat = Math.max(...lats) + 0.02;
-  const minLng = Math.min(...lngs) - 0.025;
-  const maxLng = Math.max(...lngs) + 0.025;
-
-  const latSpan = Math.max(0.03, maxLat - minLat);
-  const lngSpan = Math.max(0.03, maxLng - minLng);
-
-  const toPercent = (pointLat: number, pointLng: number) => {
-    const xPct = ((pointLng - minLng) / lngSpan) * 100;
-    const yPct = (1 - (pointLat - minLat) / latSpan) * 100;
-    return {
-      xPct: Math.min(90, Math.max(10, xPct)),
-      yPct: Math.min(84, Math.max(16, yPct)),
-    };
-  };
-
-  const activePin = toPercent(lat, lng);
+  const selectedLayout = pinLayout.get(selectedLocationId);
+  const activePin = selectedLayout ?? projectToPercent(lat, lng, box);
   const selectedLocation =
     displayLocations.find((l) => l.id === selectedLocationId) ?? null;
 
@@ -72,8 +61,8 @@ export function WardPinPicker({
     if (rect.width <= 0 || rect.height <= 0) return;
     const xRatio = (event.clientX - rect.left) / rect.width;
     const yRatio = (event.clientY - rect.top) / rect.height;
-    const clickedLng = Number((minLng + xRatio * lngSpan).toFixed(5));
-    const clickedLat = Number((maxLat - yRatio * latSpan).toFixed(5));
+    const clickedLng = Number((box.minLng + xRatio * box.lngSpan).toFixed(5));
+    const clickedLat = Number((box.maxLat - yRatio * box.latSpan).toFixed(5));
     onCustomCoordinate(clickedLat, clickedLng);
   };
 
@@ -142,9 +131,9 @@ export function WardPinPicker({
           <span className="block h-7 w-7 rounded-full border-2 border-amber-500 bg-amber-400/30 animate-pulse" />
         </div>
 
-        {/* Compact numbered markers to prevent label overlap on mobile & desktop */}
+        {/* Compact numbered markers to prevent label & circle overlap on mobile & desktop */}
         {displayLocations.map((loc, idx) => {
-          const pos = toPercent(loc.lat, loc.lng);
+          const pos = pinLayout.get(loc.id) ?? projectToPercent(loc.lat, loc.lng, box);
           const isSelected = loc.id === selectedLocationId;
           const shortName = loc.wardName || loc.village || loc.landmark;
 
@@ -156,7 +145,7 @@ export function WardPinPicker({
               aria-pressed={isSelected}
               aria-label={`${idx + 1}. ${shortName}`}
               style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold shadow-md transition ${
+              className={`absolute -translate-x-1/2 -translate-y-1/2 inline-flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[11px] sm:text-xs font-extrabold shadow-md transition ${
                 isSelected
                   ? 'z-30 bg-slate-900 text-amber-300 ring-2 ring-amber-400 scale-110'
                   : 'z-20 bg-white text-slate-900 border-2 border-slate-400 hover:bg-amber-50 hover:border-amber-500'

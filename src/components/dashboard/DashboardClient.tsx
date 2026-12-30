@@ -78,10 +78,13 @@ export function DashboardClient() {
     cityCodeRef.current = cityCode;
   }, [cityCode]);
 
-  // Check operator session on mount
+  // Check operator session on mount with a 6s abort timeout so navigation from /report never stalls
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/auth/session', { cache: 'no-store' })
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+
+    fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
       .then((res) => (res.ok ? res.json() : { authenticated: false }))
       .then((data: { authenticated?: boolean; operator?: OperatorUser | null }) => {
         if (cancelled) return;
@@ -97,10 +100,15 @@ export function DashboardClient() {
           setOperator(null);
           setAuthChecked(true);
         }
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
       });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
   }, []);
 

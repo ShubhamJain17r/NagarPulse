@@ -252,4 +252,17 @@ test.describe('Citizen PWA (/report)', () => {
     await expect(page.getByTestId('offline-drafts-section')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
+
+  test('navigates cleanly from /report header link to / Operator Login Gate without stalling', async ({
+    page,
+  }) => {
+    const { pageErrors } = attachRuntimeErrorMonitors(page);
+
+    await page.goto('/report', { waitUntil: 'networkidle' });
+    await page.locator('header a[href="/"]').click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('heading', { name: 'Operator Sign In' })).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
 });
