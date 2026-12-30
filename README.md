@@ -70,9 +70,9 @@ npm run dev
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # vitest run (6 test files, 66 tests)
+npm test             # vitest run (7 test files, 68 tests)
 npm run build        # next build (production bundle)
-npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile 390x844)
+npm run test:e2e     # playwright test (10 tests across Desktop 1280x800 & Mobile 390x844)
 ```
 *(Run `npx playwright install chromium` once before `npm run test:e2e` if Chromium is not yet installed.)*
 
@@ -115,22 +115,15 @@ npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile
 
 ---
 
-## Documentation Index
+## Documentation
 
-### Hackathon Submission & Release Docs (`main` & `develop`)
 - [`docs/architecture.md`](./docs/architecture.md) — System architecture, data-flow & schema diagrams, H3/CVRP/Gemini math, wireframes, and deployment guide
-- [`docs/demo-script.md`](./docs/demo-script.md) — 2:40 live/recorded hackathon demonstration script
+- [`docs/DECISIONS.md`](./docs/DECISIONS.md) — Architecture Decision Records (ADRs 001–006: Neon vs. Supabase, Gemini Interactions API, MapLibre/deck.gl)
 - [`docs/GEO_DATA_PROVENANCE.md`](./docs/GEO_DATA_PROVENANCE.md) — UP urban/rural location inventory, OSM/Census/LGD attribution, and `DEMO DATA` disclaimers
-- [`docs/USABILITY_RESULTS.md`](./docs/USABILITY_RESULTS.md) — Mobile/desktop UX audit results and real-user Hindi walkthrough log
-- [`docs/DECISIONS.md`](./docs/DECISIONS.md) — ADRs 001–006 (Neon vs. Supabase, Gemini Interactions API, MapLibre/deck.gl integration)
-- [`docs/QA_CHECKLIST.md`](./docs/QA_CHECKLIST.md) — Verified build, Vitest, Playwright E2E, live Vercel/Neon QA, and security/RBAC audit
+- [`docs/USABILITY_RESULTS.md`](./docs/USABILITY_RESULTS.md) — Mobile/desktop UX audit results and real-user Hindi walkthrough findings (`NP-KNU-VEKJY7`, `NP-LKO-P3KHX2`)
+- [`docs/QA_CHECKLIST.md`](./docs/QA_CHECKLIST.md) — Verified build, Vitest (68 tests), Playwright E2E (10 tests), live Vercel/Neon QA, and security/RBAC audit
 
-### Development-Phase Docs (`develop` branch only)
-- `docs/PROJECT_STATUS.md` — Detailed milestone status, live QA log, and next steps
-- `docs/IMPLEMENTATION_CHECKLIST.md` — M0–M5 & R1–R5 implementation map
-- `docs/DEVELOPMENT_ENVIRONMENT.md` — Tooling, PGlite/Docker setup, proxy notes, and env configuration
-- `docs/CONTRIBUTING.md` — Git workflow, engine boundary rules, security/PII checklist, and PR gates
-- `docs/USABILITY_TESTING_GUIDE.md` — 6-step Hindi phone walkthrough script for testers
+*(Internal development-phase tracking logs, environment setup notes, and contributor workflow guides are preserved on the `develop` branch.)*
 
 ---
 
