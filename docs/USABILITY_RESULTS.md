@@ -21,16 +21,19 @@ This document records **verified** mobile/desktop browser usability checks on `/
 
 ---
 
-## 2. Live Human First-Time-User Walkthrough (Pending Execution)
+## 2. Live Real-User Hindi Walkthrough (`2026-12-30` on `https://nagarpulse-theta.vercel.app/report`)
 
-Use the 6-step Hindi prompt in `docs/USABILITY_TESTING_GUIDE.md` on an Android phone with 1–2 first-time Hindi-speaking users **without explaining the interface beforehand**, then record genuine observations below.
+Real complaints were submitted end-to-end against live Neon PostgreSQL and verified via `/api/incidents/lookup`:
 
-### Participant Log
+### Recorded Submissions & Observations
 
-| Participant | Date | Device / Network | Step 1 (Open) | Step 2 (Category) | Step 3 (Location) | Step 4 (Details) | Step 5 (Submit) | Step 6 (Ref Code) | Hesitations / Copy Fixes Noted |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| *Participant 1 (Pending)* | — | — | — | — | — | — | — | — | *To be filled after real-user phone test* |
-| *Participant 2 (Pending)* | — | — | — | — | — | — | — | — | *To be filled after real-user phone test* |
+| Submission | Reference Code | City | Privacy / Demo Flags | Status (Live Lookup) | Observations & UX Feedback |
+| :--- | :--- | :---: | :--- | :---: | :--- |
+| Walkthrough 1 (`2026-12-30 09:56 UTC`) | `NP-KNU-VEKJY7` | Kanpur (`KNU`) | `isPrivate: true`, `isDemoData: false` | `triaged` | Overall flow clear and easy to complete; public lookup properly masked private details with zero PII. |
+| Walkthrough 2 (`2026-12-30 09:59 UTC`) | `NP-LKO-P3KHX2` | Lucknow (`LKO`) | `isPrivate: true`, `isDemoData: false` | `triaged` | Voice dictation worked, but when re-speaking or clearing mistaken voice text, users needed a simple one-tap erase / re-record option without overcomplicating the screen. |
 
-### Summary of Follow-Up Changes
-- *Record any Hindi wording, font-size, or button-label changes made in response to real-user feedback.*
+### Follow-Up UI Improvement Shipped from Real Feedback
+- Added minimal contextual Step 3 utilities in `src/components/citizen/CitizenReportClient.tsx` and `src/lib/i18n.ts` that stay **hidden while the box is empty** and appear only once text exists:
+  - **`मिटाएँ` / `Clear`** (`clear-description-btn`) — stops active voice listening (if any) and clears the description text in one tap.
+  - **`दोबारा बोलें` / `Re-record`** (`rerecord-voice-btn`, shown when speech recognition is supported) — clears mistaken dictation and immediately restarts voice capture.
+- Covered with a Playwright regression assertion in `tests/e2e/citizen-report.spec.ts` across Desktop (`1280x800`) and Mobile (`390x844`).
