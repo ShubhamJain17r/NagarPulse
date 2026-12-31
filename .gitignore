@@ -22,3 +22,6 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 .neon
+
+# Office editor lock files
+.~lock.*#
