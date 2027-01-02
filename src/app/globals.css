@@ -3,9 +3,10 @@
 @theme {
   --font-sans: "Noto Sans Devanagari", "Kohinoor Devanagari", "Mangal", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  --color-civic-navy: #0f172a;
+  --color-civic-navy: #0b1628;
   --color-civic-saffron: #d97706;
   --color-civic-teal: #0d9488;
+  --color-civic-canvas: #f3f6f9;
 }
 
 @layer base {
@@ -14,8 +15,12 @@
     scroll-behavior: smooth;
   }
 
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
   *:focus-visible {
-    outline: 3px solid #f59e0b;
+    outline: 3px solid #0d9488;
     outline-offset: 2px;
   }
 

@@ -277,25 +277,85 @@ function simulateVehicleRoute(
   };
 }
 
+export interface SimulationSnapshotOptions {
+  loop?: boolean;
+  speedMultiplier?: number;
+}
+
+function computeRouteLifecycleSec(route: RoutePlan, speedKmh: number): number {
+  if (route.stops.length === 0) return 0;
+  const safeSpeedKmh =
+    Number.isFinite(speedKmh) && speedKmh > 0 ? speedKmh : DEFAULT_URBAN_SPEED_KMH;
+  const depot: Coordinate = { lat: route.depotLat, lng: route.depotLng };
+  let totalSec = 0;
+  let prevCoord: Coordinate = depot;
+
+  for (const stop of route.stops) {
+    const stopCoord: Coordinate = { lat: stop.lat, lng: stop.lng };
+    const straightMeters = haversineMeters(
+      prevCoord.lat,
+      prevCoord.lng,
+      stopCoord.lat,
+      stopCoord.lng
+    );
+    if (Number.isFinite(straightMeters) && straightMeters >= ZERO_DISTANCE_EPSILON_METERS) {
+      const effectiveKm =
+        typeof stop.legDistanceKm === 'number' &&
+        Number.isFinite(stop.legDistanceKm) &&
+        stop.legDistanceKm > 0
+          ? stop.legDistanceKm
+          : straightMeters / 1000;
+      totalSec += (effectiveKm / safeSpeedKmh) * 3600;
+    }
+    totalSec += SERVICE_DURATION_SEC;
+    prevCoord = stopCoord;
+  }
+
+  const returnMeters = haversineMeters(prevCoord.lat, prevCoord.lng, depot.lat, depot.lng);
+  if (Number.isFinite(returnMeters) && returnMeters >= ZERO_DISTANCE_EPSILON_METERS) {
+    totalSec += ((returnMeters / 1000) / safeSpeedKmh) * 3600;
+  }
+  return totalSec;
+}
+
 /**
  * Computes a pure deterministic fleet simulation snapshot at `nowMs`.
  * Guards `nowMs < simulationStartedAtMs`, 0-stop routes, zero-distance segments,
- * 180s stop servicing pauses, and return-to-depot completion.
+ * 180s stop servicing pauses, return-to-depot completion, and optional loop/speed playback.
  */
 export function computeSimulationSnapshot(
   routes: RoutePlan[],
   simulationStartedAtMs: number,
   nowMs: number,
-  speedKmh: number = DEFAULT_URBAN_SPEED_KMH
+  speedKmh: number = DEFAULT_URBAN_SPEED_KMH,
+  options: SimulationSnapshotOptions = {}
 ): SimulationFrame {
   const safeStartMs = Number.isFinite(simulationStartedAtMs) ? simulationStartedAtMs : nowMs;
   const safeNowMs = Number.isFinite(nowMs) ? nowMs : safeStartMs;
-  const elapsedSec = Math.max(0, (safeNowMs - safeStartMs) / 1000);
+  const speedMultiplier =
+    typeof options.speedMultiplier === 'number' &&
+    Number.isFinite(options.speedMultiplier) &&
+    options.speedMultiplier > 0
+      ? options.speedMultiplier
+      : 1;
+
+  const rawElapsedSec = Math.max(0, ((safeNowMs - safeStartMs) / 1000) * speedMultiplier);
+  let effectiveElapsedSec = rawElapsedSec;
+
+  if (options.loop && routes.length > 0) {
+    const maxLifecycleSec = routes.reduce(
+      (max, route) => Math.max(max, computeRouteLifecycleSec(route, speedKmh)),
+      0
+    );
+    if (maxLifecycleSec > 0) {
+      effectiveElapsedSec = rawElapsedSec % maxLifecycleSec;
+    }
+  }
 
   return {
     simulationStartedAtMs: safeStartMs,
     nowMs: safeNowMs,
-    elapsedSec,
-    vehicles: routes.map((route) => simulateVehicleRoute(route, elapsedSec, speedKmh)),
+    elapsedSec: effectiveElapsedSec,
+    vehicles: routes.map((route) => simulateVehicleRoute(route, effectiveElapsedSec, speedKmh)),
   };
 }

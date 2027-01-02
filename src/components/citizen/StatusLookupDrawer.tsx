@@ -20,6 +20,7 @@ export function StatusLookupDrawer({ dict, initialRef = '' }: StatusLookupDrawer
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     const cleaned = refInput.trim().toUpperCase();
     setRefInput(cleaned);
     setError(null);

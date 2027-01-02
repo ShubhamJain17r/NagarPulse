@@ -51,9 +51,10 @@ Open two browser tabs side-by-side (mobile `390x844` frame for `/report` and des
 3. **MapLibre + deck.gl GIS & Live Fleet (`1:48 – 2:05`):**
    - **Presenter cue:** Switch to **Map** (`Lucknow (LKO)`), toggle **FIFO Baseline** (orange) vs **Optimized Routes** (cyan) and **H3 Hotspots** + **Live Fleet**, then click a hotspot in the **Inspect Hotspots** bar below the map to open its breakdown cleanly.
    - Switch briefly to **Vehicles** to show 1-second deterministic telemetry (`UP32-NG-101`, progress `%`, stop count, live coordinates, ETA).
-4. **CVRP Optimization & Telemetry (`2:05 – 2:20`):**
+4. **CVRP Optimization, What-If Surge Simulator & Telemetry (`2:05 – 2:20`):**
    - Open **Route Optimization** and click **Optimize Dispatch (LKO)**.
-   - Show side-by-side **FIFO Baseline** vs **Optimized (Clarke-Wright + 2-Opt)** distance savings and urgency delay reduction, expand **Solver Telemetry** (iterations, 2-Opt swaps, relocate moves, composite cost floor), and note that Admin-only **Reset Demo Dispatch** / **Export Audit Log** buttons are RBAC-locked (`403` enforced server-side for `dispatcher`).
+   - Show side-by-side **FIFO Baseline** vs **Optimized (Clarke-Wright + 2-Opt)** cards + **Recharts comparison chart** (`~15.7%` real distance savings, `~63%` urgency delay reduction), expand **Solver Telemetry**, and run the **What-If Crew Capacity & Monsoon Surge Simulator** (`1.5×` demand + disable 1 truck or add `+1` rapid-response van).
+   - Note that Admin-only **Reset Demo Dispatch** / **Export Audit Log** buttons are RBAC-locked (`403` enforced server-side for `dispatcher`).
 5. **Human Triage Override & Resolution (`2:20 – 2:30`):**
    - Open **Reports**, click **Verify / Override** on the newly submitted report (**`Gemini AI` badge** when live `gemini-3.5-flash-lite` responds, or `Local Fallback` automatically if rate-limited/offline), escalate severity to `critical` (`Human Override` badge), and **Resolve**—demonstrating cluster priority recomputation and immutable audit logging.
 

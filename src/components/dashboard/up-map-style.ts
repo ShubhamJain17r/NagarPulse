@@ -123,6 +123,8 @@ function buildCityGridLines(): Array<{
   return features;
 }
 
+export const DEFAULT_ONLINE_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+
 export const UP_OFFLINE_MAP_STYLE: StyleSpecification = {
   version: 8,
   name: 'NagarPulse UP Inline GeoJSON Basemap',

@@ -21,11 +21,11 @@ export interface BoundingBox {
 
 const MIN_X_PCT = 10;
 const MAX_X_PCT = 90;
-const MIN_Y_PCT = 16;
+const MIN_Y_PCT = 24;
 const MAX_Y_PCT = 84;
 const CLAMP_MIN_X = 8;
 const CLAMP_MAX_X = 92;
-const CLAMP_MIN_Y = 12;
+const CLAMP_MIN_Y = 22;
 const CLAMP_MAX_Y = 88;
 
 export function computePinBoundingBox(

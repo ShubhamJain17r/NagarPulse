@@ -16,6 +16,7 @@ import {
   OsrmRequestOptions,
   UP_ROAD_CIRCUITY_FACTOR,
   getDistanceMatrixAndRoutes,
+  getRoutePolyline,
   interpolateLegPolyline,
 } from '../routing/osrm';
 import { haversineMeters } from '../spatial/h3';
@@ -1171,7 +1172,8 @@ export function solveDispatch(
 
 /**
  * Async convenience wrapper that fetches the OSRM/fallback distance matrix for
- * `[...vehicleDepots, ...clusters]` before invoking `solveDispatch`.
+ * `[...vehicleDepots, ...clusters]`, invokes `solveDispatch`, and hydrates
+ * road-snapped route polylines in parallel when OSRM is online.
  */
 export async function solveDispatchAsync(
   clusters: ClusterResult[],
@@ -1189,5 +1191,242 @@ export async function solveDispatchAsync(
     ...options.osrm,
   });
 
-  return solveDispatch(clusters, vehicles, matrix, options);
+  const plan = solveDispatch(clusters, vehicles, matrix, options);
+
+  // Hydrate road-snapped polylines in parallel when live OSRM succeeded
+  if (!plan.isApproximate && plan.routingSource === 'osrm') {
+    const hydrateRouteList = async (list: RoutePlan[]): Promise<RoutePlan[]> =>
+      Promise.all(
+        list.map(async (route) => {
+          if (route.stops.length === 0 || route.waypoints.length < 2) {
+            return route;
+          }
+          try {
+            const polyRes = await getRoutePolyline(route.waypoints, {
+              speedKmh: options.speedKmh,
+              circuityFactor: options.circuityFactor,
+              ...options.osrm,
+              timeoutMs: options.osrm?.timeoutMs ?? 2500,
+              maxRetries: options.osrm?.maxRetries ?? 1,
+            });
+            if (polyRes.polyline.length >= 2) {
+              return {
+                ...route,
+                polyline: polyRes.polyline,
+              };
+            }
+          } catch {
+            // Keep straight interpolated polyline fallback on per-route failure
+          }
+          return route;
+        })
+      );
+
+    const [hydratedRoutes, hydratedBaseline] = await Promise.all([
+      hydrateRouteList(plan.routes),
+      hydrateRouteList(plan.baselineRoutes),
+    ]);
+
+    return {
+      ...plan,
+      routes: hydratedRoutes,
+      baselineRoutes: hydratedBaseline,
+    };
+  }
+
+  return plan;
+}
+
+export interface WhatIfScenarioInput {
+  demandMultiplier: number; // 1.0 to 2.5
+  disabledVehicleIds: string[];
+  extraRapidVans: number; // 0 to 3
+}
+
+export interface WhatIfVehicleLoadSummary {
+  vehicleId: string;
+  vehicleCode: string;
+  status: string;
+  baselineStops: number;
+  scenarioStops: number;
+  baselineLoadPct: number;
+  scenarioLoadPct: number;
+}
+
+export interface WhatIfSimulationResult {
+  cityCode: CityCode | 'ALL';
+  scenario: WhatIfScenarioInput;
+  baseline: {
+    distanceKm: number;
+    durationMin: number;
+    urgencyWeightedDelay: number;
+    servedClusters: number;
+    unassignedClusters: number;
+    activeVehicles: number;
+  };
+  simulated: {
+    distanceKm: number;
+    durationMin: number;
+    urgencyWeightedDelay: number;
+    servedClusters: number;
+    unassignedClusters: number;
+    activeVehicles: number;
+  };
+  deltas: {
+    distanceKm: number;
+    durationMin: number;
+    urgencyWeightedDelay: number;
+    unassignedClusters: number;
+  };
+  vehicleLoads: WhatIfVehicleLoadSummary[];
+  routingSource: RoutingSource;
+}
+
+const ALL_CIVIC_CATEGORIES: VehicleSpec['capabilities'] = [
+  'pothole',
+  'garbage',
+  'drainage',
+  'streetlight',
+  'water_supply',
+  'hazard',
+];
+
+/**
+ * Pure deterministic What-If crew capacity & demand surge simulator.
+ * Compares the current dispatch plan against a perturbed scenario
+ * (monsoon complaint surge, vehicles in maintenance, or temporary rapid vans)
+ * without mutating database state.
+ */
+export function simulateWhatIfDispatch(
+  clusters: ClusterResult[],
+  vehicles: VehicleSpec[],
+  scenario: WhatIfScenarioInput,
+  distanceMatrix?: DispatchDistanceMatrixInput,
+  options: SolveDispatchOptions = {}
+): WhatIfSimulationResult {
+  const safeMultiplier = Math.min(2.5, Math.max(1.0, Number(scenario.demandMultiplier) || 1.0));
+  const safeExtraVans = Math.min(3, Math.max(0, Math.floor(Number(scenario.extraRapidVans) || 0)));
+  const disabledSet = new Set(scenario.disabledVehicleIds ?? []);
+
+  const baselinePlan = solveDispatch(clusters, vehicles, distanceMatrix, options);
+
+  // Scale cluster corroboration/demand and urgency slightly for surged scenarios
+  const scenarioClusters: ClusterResult[] = clusters.map((c) => {
+    const scaledCount = Math.min(12, Math.max(1, Math.round(c.corroborationCount * safeMultiplier)));
+    const surgeBoost = safeMultiplier > 1.0 ? Math.min(15, Math.round((safeMultiplier - 1) * 10)) : 0;
+    const basePriority = getClusterPriority(c);
+    return {
+      ...c,
+      corroborationCount: scaledCount,
+      priorityScore: Math.min(100, basePriority + surgeBoost),
+    };
+  });
+
+  // Apply vehicle outages
+  const scenarioVehicles: VehicleSpec[] = vehicles.map((v) =>
+    disabledSet.has(v.id) ? { ...v, status: 'maintenance' } : { ...v }
+  );
+
+  // Add temporary multi-capability rapid response vans at city centroid / first depot
+  const anchorLat =
+    clusters.length > 0
+      ? clusters.reduce((s, c) => s + c.centerLat, 0) / clusters.length
+      : vehicles[0]?.depotLat ?? 26.8467;
+  const anchorLng =
+    clusters.length > 0
+      ? clusters.reduce((s, c) => s + c.centerLng, 0) / clusters.length
+      : vehicles[0]?.depotLng ?? 80.9462;
+  const defaultCity: CityCode =
+    options.cityCode && options.cityCode !== 'ALL'
+      ? options.cityCode
+      : vehicles[0]?.cityCode ?? clusters[0]?.cityCode ?? 'LKO';
+
+  for (let i = 0; i < safeExtraVans; i += 1) {
+    scenarioVehicles.push({
+      id: `sim_rrv_${i + 1}`,
+      code: `TEMP-RRV-0${i + 1}`,
+      name: `Temporary Rapid Response Van 0${i + 1}`,
+      cityCode: defaultCity,
+      vehicleType: 'rapid_response_van',
+      capabilities: [...ALL_CIVIC_CATEGORIES],
+      capacityUnits: 5,
+      depotLat: anchorLat,
+      depotLng: anchorLng,
+      status: 'available',
+    });
+  }
+
+  // Only pass distanceMatrix if dimensions still match vehicle+cluster count
+  const useMatrix =
+    safeExtraVans === 0 &&
+    distanceMatrix &&
+    distanceMatrix.distanceMatrixKm.length === vehicles.length + clusters.length
+      ? distanceMatrix
+      : undefined;
+
+  const scenarioPlan = solveDispatch(scenarioClusters, scenarioVehicles, useMatrix, options);
+
+  const baselineServed = baselinePlan.routes.reduce((s, r) => s + r.stops.length, 0);
+  const scenarioServed = scenarioPlan.routes.reduce((s, r) => s + r.stops.length, 0);
+
+  const baseRouteMap = new Map(baselinePlan.routes.map((r) => [r.vehicleId, r]));
+  const scenRouteMap = new Map(scenarioPlan.routes.map((r) => [r.vehicleId, r]));
+
+  const vehicleLoads: WhatIfVehicleLoadSummary[] = scenarioVehicles.map((v) => {
+    const b = baseRouteMap.get(v.id);
+    const s = scenRouteMap.get(v.id);
+    const cap = Math.max(1, v.capacityUnits);
+    return {
+      vehicleId: v.id,
+      vehicleCode: v.code,
+      status: v.status,
+      baselineStops: b?.stops.length ?? 0,
+      scenarioStops: s?.stops.length ?? 0,
+      baselineLoadPct: b ? Math.round((b.loadUnits / cap) * 100) : 0,
+      scenarioLoadPct: s ? Math.round((s.loadUnits / cap) * 100) : 0,
+    };
+  });
+
+  return {
+    cityCode: options.cityCode ?? 'ALL',
+    scenario: {
+      demandMultiplier: safeMultiplier,
+      disabledVehicleIds: Array.from(disabledSet),
+      extraRapidVans: safeExtraVans,
+    },
+    baseline: {
+      distanceKm: baselinePlan.optimizedDistanceKm,
+      durationMin: baselinePlan.optimizedDurationMin,
+      urgencyWeightedDelay: baselinePlan.optimizedUrgencyWeightedDelay,
+      servedClusters: baselineServed,
+      unassignedClusters: baselinePlan.unassignedClusters.length,
+      activeVehicles: vehicles.filter((v) => v.status !== 'maintenance').length,
+    },
+    simulated: {
+      distanceKm: scenarioPlan.optimizedDistanceKm,
+      durationMin: scenarioPlan.optimizedDurationMin,
+      urgencyWeightedDelay: scenarioPlan.optimizedUrgencyWeightedDelay,
+      servedClusters: scenarioServed,
+      unassignedClusters: scenarioPlan.unassignedClusters.length,
+      activeVehicles: scenarioVehicles.filter((v) => v.status !== 'maintenance').length,
+    },
+    deltas: {
+      distanceKm: Number(
+        (scenarioPlan.optimizedDistanceKm - baselinePlan.optimizedDistanceKm).toFixed(2)
+      ),
+      durationMin: Number(
+        (scenarioPlan.optimizedDurationMin - baselinePlan.optimizedDurationMin).toFixed(1)
+      ),
+      urgencyWeightedDelay: Number(
+        (
+          scenarioPlan.optimizedUrgencyWeightedDelay -
+          baselinePlan.optimizedUrgencyWeightedDelay
+        ).toFixed(1)
+      ),
+      unassignedClusters:
+        scenarioPlan.unassignedClusters.length - baselinePlan.unassignedClusters.length,
+    },
+    vehicleLoads,
+    routingSource: scenarioPlan.routingSource,
+  };
 }

@@ -13,7 +13,7 @@ import {
 import * as maplibregl from 'maplibre-gl';
 import { Deck, MapView } from '@deck.gl/core';
 import { PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
-import { Layers, MapPin, Navigation, Route, Truck } from 'lucide-react';
+import { Layers, MapPin, Navigation, Route, Truck, Maximize2 } from 'lucide-react';
 import type {
   ClusterDto,
   DispatchRunDto,
@@ -21,7 +21,10 @@ import type {
 } from '@/db/repository';
 import { UP_CITIES } from '@/data/up-locations';
 import type { CityCode, RoutePlan, SimulationFrame } from '@/engine/types';
-import { UP_OFFLINE_MAP_STYLE } from './up-map-style';
+import {
+  DEFAULT_ONLINE_MAP_STYLE_URL,
+  UP_OFFLINE_MAP_STYLE,
+} from './up-map-style';
 
 interface MapPanelProps {
   cityCode: CityCode | 'ALL';
@@ -269,6 +272,11 @@ function MapPanelInner({
     getWebGlServerSnapshot
   );
   const [webglRuntimeError, setWebglRuntimeError] = useState<boolean>(false);
+  const [usingOfflineBasemap, setUsingOfflineBasemap] = useState<boolean>(
+    () =>
+      process.env.NEXT_PUBLIC_FORCE_OFFLINE_MAP === 'true' ||
+      (typeof navigator !== 'undefined' && !navigator.onLine)
+  );
   const webglFailed = !webglSupported || webglRuntimeError;
   const [selectedEntity, setSelectedEntity] = useState<InspectableEntity | null>(null);
   const [layers, setLayers] = useState<LayerVisibility>({
@@ -277,6 +285,43 @@ function MapPanelInner({
     fifoRoutes: false,
     fleet: true,
   });
+
+  const computeBounds = useMemo(() => {
+    const pts: Array<[number, number]> = [];
+    for (const c of clusters) pts.push([c.centerLng, c.centerLat]);
+    for (const i of incidents) pts.push([i.lng, i.lat]);
+    for (const r of dispatch?.routes ?? []) {
+      for (const p of r.polyline) pts.push(p);
+    }
+    if (pts.length === 0) return null;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    for (const [lng, lat] of pts) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    if (!Number.isFinite(minLng)) return null;
+    return [
+      [minLng, minLat],
+      [maxLng, maxLat],
+    ] as [[number, number], [number, number]];
+  }, [clusters, incidents, dispatch]);
+
+  const handleFitBounds = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (computeBounds) {
+      map.fitBounds(computeBounds, { padding: 56, maxZoom: 13.2, duration: 500 });
+    } else {
+      const cam = getCameraForCity(cityCode);
+      map.easeTo({ center: [cam.longitude, cam.latitude], zoom: cam.zoom, duration: 500 });
+    }
+  };
 
   // Build deck.gl layers array whenever data or toggles change
   const deckLayers = useMemo(() => {
@@ -305,15 +350,23 @@ function MapPanelInner({
     }
 
     if (layers.fifoRoutes && dispatch?.baselineRoutes) {
-      const fifoRoutes = dispatch.baselineRoutes.filter((r) => r.polyline.length >= 2);
+      const fifoRoutes = dispatch.baselineRoutes
+        .filter((r) => r.polyline.length >= 2)
+        .map((r) => ({
+          ...r,
+          // Subtle parallel offset when Optimized Routes are also shown so both stay visible
+          polyline: layers.optimizedRoutes
+            ? r.polyline.map(([lng, lat]): [number, number] => [lng + 0.0007, lat - 0.0007])
+            : r.polyline,
+        }));
       built.push(
         new PathLayer<RoutePlan>({
           id: 'fifo-routes-layer',
           data: fifoRoutes,
           pickable: false,
-          widthMinPixels: 3.5,
+          widthMinPixels: 3,
           getPath: (d) => d.polyline,
-          getColor: [251, 146, 60, 225],
+          getColor: [249, 115, 22, 230],
         })
       );
     }
@@ -325,9 +378,9 @@ function MapPanelInner({
           id: 'optimized-routes-layer',
           data: optRoutes,
           pickable: false,
-          widthMinPixels: 4,
+          widthMinPixels: 4.5,
           getPath: (d) => d.polyline,
-          getColor: [34, 211, 238, 235],
+          getColor: [6, 182, 212, 245],
         })
       );
     }
@@ -348,6 +401,20 @@ function MapPanelInner({
     );
 
     if (layers.fleet && simulationFrame?.vehicles) {
+      const labelOffsets = new Map<string, [number, number]>();
+      simulationFrame.vehicles.forEach((v, idx) => {
+        const slot = idx % 4;
+        const offset: [number, number] =
+          slot === 0
+            ? [0, -22]
+            : slot === 1
+              ? [0, 22]
+              : slot === 2
+                ? [-48, -14]
+                : [48, -14];
+        labelOffsets.set(v.vehicleId, offset);
+      });
+
       built.push(
         new ScatterplotLayer({
           id: 'live-fleet-scatter-layer',
@@ -356,7 +423,7 @@ function MapPanelInner({
           stroked: true,
           radiusMinPixels: 8,
           radiusMaxPixels: 13,
-          lineWidthMinPixels: 2,
+          lineWidthMinPixels: 2.5,
           getPosition: (d) => [d.lng, d.lat],
           getFillColor: [16, 185, 129, 255],
           getLineColor: [255, 255, 255, 255],
@@ -366,12 +433,12 @@ function MapPanelInner({
           data: simulationFrame.vehicles,
           getPosition: (d) => [d.lng, d.lat],
           getText: (d) => d.vehicleCode,
-          getSize: 12,
+          getSize: 11,
           getColor: [248, 250, 252, 255],
-          getPixelOffset: [0, -18],
+          getPixelOffset: (d) => labelOffsets.get(d.vehicleId) ?? [0, -22],
           background: true,
-          getBackgroundColor: [15, 23, 42, 200],
-          backgroundPadding: [4, 2],
+          getBackgroundColor: [11, 22, 40, 225],
+          backgroundPadding: [5, 2],
         })
       );
     }
@@ -388,11 +455,17 @@ function MapPanelInner({
     if (!container || !deckContainer || !webglSupported) return;
 
     const initialCamera = getCameraForCity(cityCode);
-    const styleUrlOrObject =
-      process.env.NEXT_PUBLIC_MAP_STYLE_URL?.trim() || UP_OFFLINE_MAP_STYLE;
+    const forceOffline =
+      process.env.NEXT_PUBLIC_FORCE_OFFLINE_MAP === 'true' ||
+      (typeof navigator !== 'undefined' && !navigator.onLine);
+    const configuredStyle = process.env.NEXT_PUBLIC_MAP_STYLE_URL?.trim();
+    const styleUrlOrObject = forceOffline
+      ? UP_OFFLINE_MAP_STYLE
+      : configuredStyle || DEFAULT_ONLINE_MAP_STYLE_URL;
 
     let map: maplibregl.Map | null = null;
     let deck: Deck<MapView> | null = null;
+    let fellBackToOffline = forceOffline;
 
     try {
       maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
@@ -439,7 +512,12 @@ function MapPanelInner({
       });
 
       map.on('error', () => {
-        // Keep map resilient; fallback only if WebGL context cannot initialize
+        // Gracefully switch to inline UP GeoJSON basemap if remote vector tiles fail
+        if (!fellBackToOffline && map) {
+          fellBackToOffline = true;
+          map.setStyle(UP_OFFLINE_MAP_STYLE);
+          setUsingOfflineBasemap(true);
+        }
       });
       map.on('render', syncDeckView);
       map.on('move', syncDeckView);
@@ -497,17 +575,21 @@ function MapPanelInner({
     }
   }, [deckLayers]);
 
-  // Fly camera when city filter changes (and clear stale selection from previous city)
+  // Auto-fit camera bounds when city filter or active routes change
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const cam = getCameraForCity(cityCode);
-    map.easeTo({
-      center: [cam.longitude, cam.latitude],
-      zoom: cam.zoom,
-      duration: 550,
-    });
-  }, [cityCode]);
+    if (computeBounds) {
+      map.fitBounds(computeBounds, { padding: 56, maxZoom: 13.2, duration: 550 });
+    } else {
+      const cam = getCameraForCity(cityCode);
+      map.easeTo({
+        center: [cam.longitude, cam.latitude],
+        zoom: cam.zoom,
+        duration: 550,
+      });
+    }
+  }, [cityCode, computeBounds]);
 
   // Clear inspected entity when switching cities
   const prevCityRef = useRef<CityCode | 'ALL'>(cityCode);
@@ -559,7 +641,7 @@ function MapPanelInner({
             onClick={() => toggleLayer('fifoRoutes')}
             className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border ${
               layers.fifoRoutes
-                ? 'border-slate-700 bg-slate-700 text-white'
+                ? 'border-orange-600 bg-orange-600 text-white'
                 : 'border-slate-300 bg-white text-slate-700'
             }`}
           >
@@ -579,13 +661,30 @@ function MapPanelInner({
             <Truck className="h-3.5 w-3.5" aria-hidden="true" />
             Live Fleet
           </button>
+          <button
+            type="button"
+            onClick={handleFitBounds}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+          >
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Fit View
+          </button>
         </div>
 
         {/* Hotspot Legend */}
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+              usingOfflineBasemap
+                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
+          >
+            {usingOfflineBasemap ? 'Offline UP Basemap' : 'OpenFreeMap Streets'}
+          </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-sm bg-red-500" aria-hidden="true" />
-            Priority 75–100
+            75–100
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-sm bg-amber-500" aria-hidden="true" />
@@ -596,12 +695,12 @@ function MapPanelInner({
             &lt;50
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-full bg-cyan-400" aria-hidden="true" />
-            Optimized Path
+            <span className="h-2 w-5 rounded-full bg-cyan-500" aria-hidden="true" />
+            Optimized
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-full bg-orange-400" aria-hidden="true" />
-            FIFO Baseline
+            <span className="h-2 w-5 rounded-full bg-orange-500" aria-hidden="true" />
+            FIFO
           </span>
         </div>
       </div>
@@ -609,7 +708,7 @@ function MapPanelInner({
       {/* Map Canvas Container */}
       <div
         data-testid="map-canvas-container"
-        className="relative h-[440px] w-full overflow-hidden rounded-2xl border border-slate-300 bg-slate-950 shadow-sm"
+        className="relative h-[480px] w-full overflow-hidden rounded-2xl border border-slate-300 bg-slate-950 shadow-sm"
       >
         {webglFailed ? (
           <Fallback2DSvgMap

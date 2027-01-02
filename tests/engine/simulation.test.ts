@@ -232,5 +232,17 @@ describe('Simulation Engine — Deterministic Fleet Movement', () => {
     expect(vDone.completedStopIds).toEqual(['cls-1', 'cls-2']);
     expect(vDone.activeClusterId).toBeNull();
     expect(vDone.etaNextStopSec).toBe(0);
+
+    // 5) With loop: true and speedMultiplier: 5, truck wraps smoothly instead of staying completed
+    const looped = computeSimulationSnapshot(
+      [route],
+      START_MS,
+      START_MS + 3_600_000,
+      speedKmh,
+      { loop: true, speedMultiplier: 5 }
+    );
+    expect(looped.vehicles[0].status).not.toBe('completed');
+    expect(looped.vehicles[0].progressPct).toBeLessThan(100);
+    expect(looped.vehicles[0].progressPct).toBeGreaterThanOrEqual(0);
   });
 });

@@ -10,6 +10,7 @@ import { POST as logoutPost } from '@/app/api/auth/logout/route';
 import { GET as sessionGet } from '@/app/api/auth/session/route';
 import { POST as dispatchOptimizePost } from '@/app/api/dispatch/optimize/route';
 import { POST as dispatchResetPost } from '@/app/api/dispatch/reset/route';
+import { POST as dispatchSimulatePost } from '@/app/api/dispatch/simulate/route';
 import { GET as incidentImageGet } from '@/app/api/incidents/[id]/image/route';
 import { POST as incidentResolvePost } from '@/app/api/incidents/[id]/resolve/route';
 import { POST as incidentVerifyPost } from '@/app/api/incidents/[id]/verify/route';
@@ -209,8 +210,8 @@ describe('API Security — Authentication, RBAC, PII Stripping & Server-Side Aut
       incidents?: unknown;
       auditLogs?: unknown;
     };
-    // 18 seeded total, 1 is isPrivate=true (inc_lko_07) -> 17 public open
-    expect(publicBody.publicSummary.totalOpen).toBe(17);
+    // 24 seeded total, 1 is isPrivate=true (inc_lko_07) -> 23 public open
+    expect(publicBody.publicSummary.totalOpen).toBe(23);
     expect(publicBody.incidents).toBeUndefined();
     expect(publicBody.auditLogs).toBeUndefined();
     expect(JSON.stringify(publicBody)).not.toContain('reporterPhone');
@@ -679,5 +680,45 @@ describe('API Security — Upload Bounds/Magic Bytes, Image Serving, Rate Limits
     );
     expect(imgRes.status).toBe(200);
     expect(Buffer.from(await imgRes.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
+  });
+
+  it('protects and validates POST /api/dispatch/simulate', async () => {
+    const unauth = await dispatchSimulatePost(
+      new Request('http://localhost/api/dispatch/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cityCode: 'LKO', demandMultiplier: 1.5 }),
+      })
+    );
+    expect(unauth.status).toBe(401);
+
+    const cookie = await loginAs('dispatcher', 'NagarPulse@2026');
+    const badBounds = await dispatchSimulatePost(
+      new Request('http://localhost/api/dispatch/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ cityCode: 'LKO', demandMultiplier: 9.0 }),
+      })
+    );
+    expect(badBounds.status).toBe(400);
+
+    const okRes = await dispatchSimulatePost(
+      new Request('http://localhost/api/dispatch/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({
+          cityCode: 'LKO',
+          demandMultiplier: 1.6,
+          disabledVehicleIds: [],
+          extraRapidVans: 1,
+        }),
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const body = (await okRes.json()) as {
+      simulated: { activeVehicles: number };
+      baseline: { activeVehicles: number };
+    };
+    expect(body.simulated.activeVehicles).toBe(body.baseline.activeVehicles + 1);
   });
 });

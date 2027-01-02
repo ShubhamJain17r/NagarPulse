@@ -286,11 +286,21 @@ interface OsrmRouteResponse {
   }>;
 }
 
+export const PUBLIC_OSRM_BASE_URL = 'https://router.project-osrm.org';
+
 function resolveBaseUrl(options?: OsrmRequestOptions): string | null {
   if (options?.disableNetwork) return null;
   const raw = options?.baseUrl ?? process.env.OSRM_BASE_URL ?? '';
   const trimmed = raw.trim().replace(/\/+$/, '');
-  return trimmed.length > 0 ? trimmed : null;
+  if (trimmed.length > 0) return trimmed;
+  if (
+    !process.env.VITEST &&
+    process.env.NODE_ENV !== 'test' &&
+    process.env.OSRM_DISABLE_PUBLIC !== 'true'
+  ) {
+    return PUBLIC_OSRM_BASE_URL;
+  }
+  return null;
 }
 
 function buildFallbackMatrixResult(

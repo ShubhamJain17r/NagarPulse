@@ -17,6 +17,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Trash,
+  Waves,
   Wrench,
   Wifi,
   WifiOff,
@@ -93,7 +94,7 @@ function CategoryIcon({ category }: { category: CivicCategory }) {
     case 'garbage':
       return <Trash className="h-5 w-5" aria-hidden="true" />;
     case 'drainage':
-      return <Droplets className="h-5 w-5" aria-hidden="true" />;
+      return <Waves className="h-5 w-5" aria-hidden="true" />;
     case 'streetlight':
       return <Lightbulb className="h-5 w-5" aria-hidden="true" />;
     case 'water_supply':
@@ -1367,23 +1368,27 @@ export function CitizenReportClient() {
                     />
                   </div>
 
-                  {/* Photo Upload <= 2 MB */}
+                  {/* Localized Photo Upload <= 2 MB (hides native English "Choose File / No file chosen") */}
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                      <Camera className="h-4 w-4 text-teal-700" aria-hidden="true" />
+                      {dict.photoLabel}
+                    </p>
+                    <p className="mb-2.5 text-xs text-slate-600">{dict.photoHint}</p>
                     <label
                       htmlFor="incident-photo-input"
-                      className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-800"
+                      className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-800 transition hover:border-teal-600 hover:bg-teal-50/50"
                     >
-                      <Camera className="h-4 w-4 text-slate-700" aria-hidden="true" />
-                      {dict.photoLabel}
+                      <Camera className="h-4 w-4 text-teal-700" aria-hidden="true" />
+                      <span>{dict.photoChooseButton}</span>
+                      <input
+                        id="incident-photo-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handlePhotoChange}
+                        className="sr-only"
+                      />
                     </label>
-                    <p className="mb-2 text-xs text-slate-600">{dict.photoHint}</p>
-                    <input
-                      id="incident-photo-input"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handlePhotoChange}
-                      className="block w-full text-xs text-slate-700 file:mr-3 file:min-h-[44px] file:rounded-lg file:border-0 file:bg-slate-900 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800"
-                    />
                     {photoError && (
                       <p role="alert" className="mt-2 text-xs font-medium text-red-700">
                         {photoError}

@@ -1,5 +1,12 @@
 # NagarPulse UP (नगरपल्स यूपी)
 
+![Next.js 16](https://img.shields.io/badge/Next.js-16-0b1628?logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-6.0-0d9488?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-0284c7?logo=postgresql&logoColor=white)
+![Gemini AI](https://img.shields.io/badge/Gemini-3.5--flash--lite-d97706)
+![Tests](https://img.shields.io/badge/Tests-71%20Unit%20%2B%2010%20E2E-10b981)
+![License](https://img.shields.io/badge/License-MIT-slate)
+
 **GIS Civic Problem Reporting & Municipal Response Platform for Uttar Pradesh**
 
 **Live Deployment (Vercel):** [https://nagarpulse-theta.vercel.app](https://nagarpulse-theta.vercel.app)  
@@ -22,11 +29,11 @@ NagarPulse UP connects an **everyday Hindi-first, offline-capable Citizen PWA (`
 - **PII-Free Tracking Lookup:** Citizens track status via unguessable Crockford Base32 codes (`NP-LKO-7F3K9M`). Reporter PII (`reporterName`, `reporterPhone`) is never returned on public routes, and private reports (`isPrivate: true`) return minimal status-only fields.
 
 ### Municipal Command Dashboard (`/`)
-- **5-Tab Control Room:** `Overview`, `Reports`, `Map`, `Vehicles`, and `Route Optimization`.
-- **GIS Hotspots & Fleet Map (`MapPanel`):** MapLibre GL v6 + `@deck.gl/core` `Deck` overlay rendering H3 Resolution 8 cluster boundaries (`cellsToMultiPolygon`), FIFO vs. Optimized route polylines, incident markers, and live 1s fleet positions—using a zero-external-dependency UP GeoJSON basemap (`UP_OFFLINE_MAP_STYLE`) with automatic 2D SVG WebGL fallback.
+- **Dark-Navy GovTech Control Room:** Collapsible sidebar with 5 workspaces (`Overview`, `Reports`, `Map`, `Vehicles`, and `Route Optimization`), live **Recharts** analytics, sortable `Reports` data table with portal `SlideOverDrawer`, and replayable simulated fleet controls.
+- **GIS Hotspots & Fleet Map (`MapPanel`):** MapLibre GL v6 + `@deck.gl/core` `Deck` overlay on **OpenFreeMap Liberty** street tiles (with automatic offline `UP_OFFLINE_MAP_STYLE` and 2D SVG WebGL fallback), auto-fitted bounds, road-snapped OSRM polylines, offset orange `FIFO Baseline` vs. cyan `Optimized Routes`, and anti-collision fleet labels.
 - **Explainable `0–100` Priority Scoring:** Transparent breakdown across Severity (`0–35`), Citizen Corroboration (`0–25`), Sensitive Zone Proximity (`0–20` near hospitals/schools/transit/panchayat bhawans), and Open Age Escalation (`0–20`).
-- **FIFO vs. Clarke-Wright + 2-Opt CVRP:** Evaluates both solvers on the identical feasibility-filtered cluster set with a mathematical dominance floor (`optimizedCompositeCost <= baselineCompositeCost`) and expandable solver telemetry.
-- **Role-Based Security & Real-Time SSE:** HMAC-SHA256 `HttpOnly` cookie sessions (`dispatcher` vs. `admin` RBAC), server-side triage authority, immutable `audit_logs`, and `/api/stream` SSE live updates.
+- **FIFO vs. Clarke-Wright + 2-Opt CVRP + What-If Simulator:** Evaluates both solvers on the identical feasibility-filtered cluster set (`>15%` real distance savings + `>60%` urgency-delay reduction on Lucknow demo fixtures) with a mathematical dominance floor, expandable solver telemetry, and a read-only **What-If Crew Capacity & Monsoon Surge Simulator** (`POST /api/dispatch/simulate`).
+- **Role-Based Security & Real-Time Sync:** HMAC-SHA256 `HttpOnly` cookie sessions (`dispatcher` vs. `admin` RBAC), server-side triage authority, immutable `audit_logs`, batched `UNNEST` PostgreSQL writes, and gracefully rotating `/api/stream` SSE with silent polling fallback.
 
 ---
 
@@ -56,8 +63,9 @@ npm install
 cp .env.example .env.local
 
 # 3. Apply PostgreSQL migrations and seed UP demo data (.data/pglite)
-npm run db:migrate
-npm run db:seed
+npm run db:migrate     # Apply PostgreSQL schema migrations
+npm run db:seed        # Seed UP demo data if empty (.data/pglite)
+npm run db:reseed-demo # Refresh demo fixtures while keeping real citizen reports
 
 # 4. Start development server
 npm run dev
@@ -70,9 +78,9 @@ npm run dev
 ```bash
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # vitest run (6 test files, 66 tests)
+npm test             # vitest run (7 test files, 71 tests)
 npm run build        # next build (production bundle)
-npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile 390x844)
+npm run test:e2e     # playwright test (10 tests across Desktop 1280x800 & Mobile 390x844)
 ```
 *(Run `npx playwright install chromium` once before `npm run test:e2e` if Chromium is not yet installed.)*
 
@@ -136,5 +144,10 @@ npm run test:e2e     # playwright test (8 tests across Desktop 1280x800 & Mobile
 
 ## Contributors & Development Disclosure
 
-- **Shubham Jain** (`ShubhamJain17r`) — Project Lead, Product Architecture, Neon/Vercel Deployment, Live QA & Hackathon Submission ([GitHub](https://github.com/ShubhamJain17r/NagarPulse))
+- **Team Kasukabe Defence Group (Hack Uttar Pradesh 2026):**
+  - **Shubham Jain** (`ShubhamJain17r`) — Project Lead, Product Architecture, Neon/Vercel Deployment & Live QA ([GitHub](https://github.com/ShubhamJain17r/NagarPulse))
+  - **Snow Jain** — Service-Flow UI/Analytics Patterns, What-If Simulation Concept & System Design Review
+  - **Arsh Jain** — Team Contributor & Evaluation Support
+  - **Samriddhi Dwivedi** — Team Contributor & Evaluation Support
+- **License:** [MIT](./LICENSE)
 - **AI-Assisted Engineering Disclosure:** Core implementation, test suites, documentation scaffolding, and automated browser QA were developed collaboratively with AI coding assistance (Google Antigravity multi-agent workflow), reviewed and validated against live Neon PostgreSQL, live Gemini API (`gemini-3.5-flash-lite`), and Vercel Production deployment.

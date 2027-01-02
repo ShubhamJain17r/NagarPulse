@@ -78,6 +78,13 @@ export const OptimizeDispatchSchema = z.object({
   cityCode: z.enum(['LKO', 'VNS', 'KNU', 'ALL']).optional().default('LKO'),
 });
 
+export const SimulateDispatchSchema = z.object({
+  cityCode: z.enum(['LKO', 'VNS', 'KNU', 'ALL']).optional().default('LKO'),
+  demandMultiplier: z.number().finite().min(1.0).max(2.5).default(1.0),
+  disabledVehicleIds: z.array(z.string().trim().min(1).max(120)).max(20).optional().default([]),
+  extraRapidVans: z.number().int().min(0).max(3).optional().default(0),
+});
+
 export const LookupRefSchema = z
   .string()
   .trim()

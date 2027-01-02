@@ -8,7 +8,7 @@ All automated, database, API security, and browser end-to-end checks below were 
 
 | Check | Command | Outcome | Verified Details |
 | :--- | :--- | :--- | :--- |
-| TypeScript Strict Check | `npm run typecheck` | **PASS (0 errors)** | `tsc --noEmit` across `src/**`, `scripts/**`, and `tests/**` |
+| **v1.1.0 Quality Gate (`develop`)** | `tsc --noEmit`, `eslint .`, `vitest run`, `next build`, `playwright test` | **PASS (0 errors)** | `7/7` Vitest files (**71/71 tests**), `10/10` Playwright E2E (isolated PGlite, offline map & OSRM flags) |
 | ESLint Check | `npm run lint` | **PASS (0 errors)** | `eslint .` (`public/maplibre-gl-worker.mjs` excluded as vendor runtime worker) |
 | Next.js Production Build | `npm run build` | **PASS** | Next.js `16.5.3` (Turbopack) compiled all 17 routes (`/`, `/report`, `/manifest.webmanifest`, 14 API routes) |
 | DB Migration CLI | `npm run db:migrate` | **PASS** | `tsx scripts/db-cli.ts migrate` on `postgres-pglite` (`.data/pglite`) — idempotent tracking (`schema_migrations`) |
@@ -66,4 +66,10 @@ All automated, database, API security, and browser end-to-end checks below were 
   - Switched default Gemini model from `gemini-helium` (timed out at `8000ms` / `503`) to `gemini-3.5-flash-lite` (verified `1541ms` structured JSON response).
   - Hardened `/api/stream` (`maxDuration = 30`, graceful `20s` close + `retry: 5000`), `/api/state` (`force-dynamic` + `no-store`), `DashboardClient` (`cityCodeRef`, `requestSeqRef` + `AbortController`, instant optimistic logout).
   - Redesigned `WardPinPicker` (numbered non-overlapping canvas pins + responsive touch grid) and enhanced `MapPanel` (bright orange `FIFO Baseline` polyline + legend + **Inspect Hotspots** quick-select bar).
-  - Citizen submission (`NP-LKO-2MVQKT`), lookup (valid/invalid/404), operator `Verify / Override` (`Human Override`), `Resolve`, `Optimize Dispatch (LKO)`, dispatcher `403`/disabled controls, and admin `Export Audit Log` (`nagarpulse-audit-lko.json`) verified end-to-end against live Neon.
+## 6. v1.1.0 Upgrade Verification Summary (2027-01-02)
+
+- **Real GIS Map & Routing:** `MapPanel` defaults online to **OpenFreeMap Liberty** (`https://tiles.openfreemap.org/styles/liberty`) with automatic offline fallback (`UP_OFFLINE_MAP_STYLE`), `fitBounds`, offset orange `FIFO Baseline` vs. cyan `Optimized Routes`, staggered fleet labels, and `Fit View`. `osrm.ts` supports opt-in public `router.project-osrm.org` with strict `2500ms` timeout and UP circuity fallback.
+- **Database Performance & Multi-Stop LKO Seed:** Removed `image_data_url` from summary reads (`INCIDENT_SUMMARY_SELECT`), parallelized reads via `Promise.all`, batched `recomputeCityClustersInTx` using Postgres `UNNEST` + `ANY(...)`, and upgraded LKO seed (**24 incidents**, **15.74% real distance savings**, **63.26% urgency delay reduction**, 4 distinct sensitive-zone tiers: `0/20`, `5/20`, `12/20`, `20/20`). Added `npm run db:reseed-demo` (`reseedDemoDataPreservingReal`) preserving `is_demo_data = FALSE` citizen reports.
+- **GovTech UI Overhaul & What-If Simulator:** Added `recharts`, `MetricCard`, `ChartContainer`, `StatusBadge`, portal `SlideOverDrawer`, portal modals, collapsible dark-navy sidebar shell, Overview & Route Optimization Recharts analytics, sortable `Reports` table, fleet Replay/Loop/Speed bar, and read-only `POST /api/dispatch/simulate`.
+- **Citizen PWA (`/report`):** Distinct `Waves` (drainage) vs. `Droplets` (water_supply) icons, custom localized Hindi photo dropzone wrapping `#incident-photo-input`, `WardPinPicker` top-label clearance (`MIN_Y_PCT=24`), and `inFlightDraftRetries` + stale `needs_edit` guard in `offline-queue.ts`.
+- **Automated Tests:** `tsc --noEmit` (0 errors), `eslint .` (0 errors), **71/71 Vitest**, **10/10 Playwright E2E** across Desktop (`1280x800`) and Mobile (`390x844`).

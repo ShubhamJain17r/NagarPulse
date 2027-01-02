@@ -15,7 +15,7 @@ import {
   optimizeAndPersistDispatch,
   resolveIncident,
 } from '@/db/repository';
-import { seedDemoDataIfEmpty } from '@/data/demo-seed';
+import { reseedDemoDataPreservingReal, seedDemoDataIfEmpty } from '@/data/demo-seed';
 
 describe('DB Layer — Migrations, Singleton, Normalization & Transactions', () => {
   beforeAll(() => {
@@ -147,7 +147,7 @@ describe('DB Layer — Idempotent Seed, Concurrent Idempotency & Cluster Lifecyc
     await closeDb();
   });
 
-  it('seeds LKO/VNS/KNU locations, 18 incidents, and 6 vehicles idempotently with isDemoData=true', async () => {
+  it('seeds LKO/VNS/KNU locations, 24 incidents, and 6 vehicles idempotently with isDemoData=true and >10% LKO savings', async () => {
     const db = await getDb();
 
     // Second seed call must be a no-op
@@ -155,8 +155,15 @@ describe('DB Layer — Idempotent Seed, Concurrent Idempotency & Cluster Lifecyc
     expect(secondSeed.seeded).toBe(false);
 
     const state = await getMunicipalState(db, 'ALL');
-    expect(state.incidents).toHaveLength(18);
+    expect(state.incidents).toHaveLength(24);
     expect(state.vehicles).toHaveLength(6);
+
+    const lkoState = await getMunicipalState(db, 'LKO');
+    expect(lkoState.latestDispatch?.savingsPct).toBeGreaterThan(10);
+    const zonePoints = new Set(
+      lkoState.clusters.map((c) => c.priorityBreakdown.sensitiveZonePoints)
+    );
+    expect(zonePoints.size).toBeGreaterThanOrEqual(3);
 
     const cityCodes = new Set(state.locations.map((l) => l.cityCode));
     expect(cityCodes).toEqual(new Set(['LKO', 'VNS', 'KNU']));
@@ -259,5 +266,32 @@ describe('DB Layer — Idempotent Seed, Concurrent Idempotency & Cluster Lifecyc
     expect(res3?.cluster?.status).toBe('resolved');
     expect(res3?.cluster?.corroborationCount).toBe(0);
     expect(res3?.cluster?.priorityScore).toBe(0);
+  });
+
+  it('reseedDemoDataPreservingReal refreshes demo fixtures while keeping real citizen reports', async () => {
+    const db = await getDb();
+    const real = await createIncidentIdempotent(db, {
+      idempotencyKey: 'real_walkthrough_preserve_test',
+      isPrivate: true,
+      cityCode: 'KNU',
+      title: 'Real citizen report',
+      description: 'Submitted live during walkthrough',
+      lat: 26.473,
+      lng: 80.351,
+      areaType: 'urban',
+      addressLabel: 'Civil Lines, Kanpur',
+      locationHierarchy: { district: 'Kanpur Nagar', wardName: 'Civil Lines' },
+      language: 'en',
+      triageResult: classifyIncidentFallback({ description: 'Pothole near hospital' }),
+      isDemoData: false,
+    });
+
+    await reseedDemoDataPreservingReal(db);
+    const postReseed = await getMunicipalState(db, 'KNU');
+    expect(
+      postReseed.incidents.some(
+        (i) => i.referenceCode === real.incident.referenceCode && i.isDemoData === false
+      )
+    ).toBe(true);
   });
 });
