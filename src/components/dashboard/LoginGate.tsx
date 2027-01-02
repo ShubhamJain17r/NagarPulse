@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Shield, KeyRound, ArrowRight, AlertCircle, UserCheck } from 'lucide-react';
 import type { OperatorUser } from '@/lib/auth';
 
 interface LoginGateProps {
@@ -57,40 +56,34 @@ export function LoginGate({ onSuccess }: LoginGateProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center px-4 py-10">
-      <div className="mx-auto w-full max-w-md space-y-6">
-        <div className="text-center">
-          <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-lg font-black text-slate-950 shadow-md">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#f7f7f5] px-4 py-12 text-zinc-900">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="space-y-1.5 text-center">
+          <div className="mx-auto inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 bg-white text-xs font-bold tracking-tight text-zinc-900">
             NP
           </div>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-white">
-            NagarPulse UP — Municipal Command
+          <h1 className="text-lg font-semibold tracking-tight text-zinc-900">
+            NagarPulse UP
           </h1>
-          <p className="mt-1.5 text-sm text-slate-300">
-            GIS Triage, H3 Hotspot Clustering &amp; Vehicle Dispatch Console
-          </p>
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
-            DEMO DATA &amp; SIMULATED FLEET
-          </div>
+          <p className="text-xs text-zinc-500">Municipal operations console</p>
         </div>
 
         <section
           aria-labelledby="operator-login-heading"
-          className="rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl"
+          className="rounded-lg border border-zinc-200 bg-white p-6"
         >
           <h2
             id="operator-login-heading"
-            className="flex items-center gap-2 text-lg font-bold text-white"
+            className="text-base font-semibold text-zinc-900"
           >
-            <Shield className="h-5 w-5 text-amber-400" aria-hidden="true" />
             Operator Sign In
           </h2>
 
-          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
             <div>
               <label
                 htmlFor="login-username"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-300"
+                className="mb-1 block text-xs font-medium text-zinc-700"
               >
                 Username
               </label>
@@ -101,15 +94,15 @@ export function LoginGate({ onSuccess }: LoginGateProps) {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="dispatcher or admin"
-                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500"
+                placeholder="Enter username"
+                className="w-full min-h-[42px] rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900"
               />
             </div>
 
             <div>
               <label
                 htmlFor="login-password"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-300"
+                className="mb-1 block text-xs font-medium text-zinc-700"
               >
                 Password
               </label>
@@ -120,77 +113,76 @@ export function LoginGate({ onSuccess }: LoginGateProps) {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter operator password"
-                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500"
+                placeholder="Enter password"
+                className="w-full min-h-[42px] rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900"
               />
             </div>
 
             {error && (
-              <div
+              <p
                 role="alert"
                 data-testid="login-error-alert"
-                className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-200"
+                className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </div>
+                {error}
+              </p>
             )}
 
             <button
               type="submit"
               disabled={loading}
               data-testid="login-submit-btn"
-              className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+              className="inline-flex w-full min-h-[42px] items-center justify-center rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
             >
-              <KeyRound className="h-4 w-4" aria-hidden="true" />
-              {loading ? 'Signing in...' : 'Sign In to Control Room'}
+              {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
-          {/* Clearly marked Demo Credentials */}
-          <div className="mt-6 rounded-xl border border-amber-500/30 bg-slate-950/70 p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-              DEMO OPERATOR CREDENTIALS
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Quick-fill demo roles for evaluation (dispatcher vs admin RBAC):
-            </p>
+          <div className="mt-5 border-t border-zinc-200 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-zinc-500">Demo access</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="quickfill-dispatcher"
+                  onClick={() => handleQuickFill('dispatcher', 'NagarPulse@2026')}
+                  className="inline-flex min-h-[32px] items-center rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                >
+                  Fill Dispatcher
+                </button>
+                <button
+                  type="button"
+                  data-testid="quickfill-admin"
+                  onClick={() => handleQuickFill('admin', 'AdminPulse@2026')}
+                  className="inline-flex min-h-[32px] items-center rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                >
+                  Fill Admin
+                </button>
+              </div>
+            </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                data-testid="quickfill-dispatcher"
-                onClick={() => handleQuickFill('dispatcher', 'NagarPulse@2026')}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-              >
-                <UserCheck className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                Fill Dispatcher
-              </button>
-              <button
-                type="button"
-                data-testid="quickfill-admin"
-                onClick={() => handleQuickFill('admin', 'AdminPulse@2026')}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-              >
-                <UserCheck className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                Fill Admin
-              </button>
-            </div>
-            <div className="mt-2.5 space-y-0.5 text-[11px] font-mono text-slate-400">
-              <div>dispatcher / NagarPulse@2026</div>
-              <div>admin / AdminPulse@2026</div>
-            </div>
+            <details className="mt-2.5">
+              <summary className="cursor-pointer text-[11px] text-zinc-500 hover:text-zinc-700 select-none">
+                Show demo credentials
+              </summary>
+              <div className="mt-1.5 space-y-0.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-2 font-mono text-[11px] text-zinc-600">
+                <div>dispatcher / NagarPulse@2026</div>
+                <div>admin / AdminPulse@2026</div>
+              </div>
+            </details>
           </div>
         </section>
 
-        <div className="text-center">
-          <Link
-            href="/report"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-slate-800"
-          >
-            Open Citizen Reporting PWA (/report)
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+        <div className="space-y-1.5 text-center text-xs text-zinc-500">
+          <div>
+            <Link
+              href="/report"
+              className="underline decoration-zinc-300 underline-offset-4 hover:text-zinc-900 hover:decoration-zinc-500"
+            >
+              Citizen reporting portal
+            </Link>
+          </div>
+          <p className="text-[11px] text-zinc-400">Demo dataset · Simulated fleet</p>
         </div>
       </div>
     </div>
