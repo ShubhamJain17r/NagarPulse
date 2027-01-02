@@ -89,17 +89,22 @@ function splitSqlStatements(sql: string): string[] {
   return statements;
 }
 
+export async function listMigrationFiles(): Promise<string[]> {
+  const migrationsDir = resolveMigrationsDir();
+  const entries = await fs.readdir(migrationsDir, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * Idempotently runs all `.sql` files in `db/migrations/` ordered lexicographically,
  * tracking applied versions inside `schema_migrations` within a transaction.
  */
 export async function ensureMigrated(db: DbClient): Promise<MigrationResult> {
   const migrationsDir = resolveMigrationsDir();
-  const entries = await fs.readdir(migrationsDir, { withFileTypes: true });
-  const migrationFiles = entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
-    .map((entry) => entry.name)
-    .sort((a, b) => a.localeCompare(b));
+  const migrationFiles = await listMigrationFiles();
 
   const applied: string[] = [];
   const skipped: string[] = [];

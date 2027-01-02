@@ -79,6 +79,7 @@ export function DashboardClient() {
   const [simReplayEpochMs, setSimReplayEpochMs] = useState<number | null>(null);
 
   const cityCodeRef = useRef<CityCode | 'ALL'>(cityCode);
+  const syncModeRef = useRef<'live' | 'polling' | 'connecting'>(syncMode);
   const requestSeqRef = useRef<number>(0);
   const activeFetchAbortRef = useRef<AbortController | null>(null);
   const lastStateFetchAtRef = useRef<number>(0);
@@ -88,6 +89,10 @@ export function DashboardClient() {
   useEffect(() => {
     cityCodeRef.current = cityCode;
   }, [cityCode]);
+
+  useEffect(() => {
+    syncModeRef.current = syncMode;
+  }, [syncMode]);
 
   // Check operator session once on mount with 6s timeout
   useEffect(() => {
@@ -227,6 +232,7 @@ export function DashboardClient() {
   useEffect(() => {
     if (!operator) return;
     let disposed = false;
+    let sseErrored = false;
     let eventSource: EventSource | null = null;
     let reconnectTimer: number | undefined;
 
@@ -235,7 +241,7 @@ export function DashboardClient() {
     };
 
     const connectSse = () => {
-      if (disposed) return;
+      if (disposed || sseErrored) return;
       eventSource?.close();
       eventSource = new EventSource('/api/stream');
 
@@ -248,7 +254,7 @@ export function DashboardClient() {
       eventSource.addEventListener('rotate', () => {
         // Server gracefully rotated stream before HTTP/2 timeout — reconnect quietly
         eventSource?.close();
-        if (!disposed) {
+        if (!disposed && !sseErrored) {
           reconnectTimer = window.setTimeout(connectSse, 800);
         }
       });
@@ -258,22 +264,28 @@ export function DashboardClient() {
       eventSource.addEventListener('dispatch_optimized', handleRefreshEvent);
       eventSource.addEventListener('dispatch_reset', handleRefreshEvent);
       eventSource.onerror = () => {
+        // Stop endless browser auto-reconnect loops (prevents ERR_HTTP2_PING_FAILED noise on serverless)
+        sseErrored = true;
+        eventSource?.close();
+        eventSource = null;
+        if (reconnectTimer !== undefined) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = undefined;
+        }
         if (!disposed) setSyncMode('polling');
       };
     };
 
     connectSse();
 
-    // Gentle background poll only while SSE is in polling fallback
+    // Gentle background poll only while SSE is in polling fallback and tab is visible
     const fallbackPollTimer = window.setInterval(() => {
-      if (disposed) return;
-      setSyncMode((curr) => {
-        if (curr === 'polling') {
-          void fetchState(cityCodeRef.current, { showSpinner: false, force: false });
-        }
-        return curr;
-      });
-    }, 15_000);
+      if (disposed || syncModeRef.current !== 'polling') return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      void fetchState(cityCodeRef.current, { showSpinner: false, force: false });
+    }, 20_000);
 
     return () => {
       disposed = true;
