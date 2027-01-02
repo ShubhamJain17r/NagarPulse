@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nagarpulse-pwa-v1';
+const CACHE_NAME = 'nagarpulse-pwa-v2';
 const PRECACHE_URLS = [
   '/report',
   '/manifest.webmanifest',
@@ -36,6 +36,10 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isImmutableResponse(response) {
+  return (response.headers.get('cache-control') || '').toLowerCase().includes('immutable');
+}
+
 function isCacheableAssetPath(pathname) {
   return (
     pathname.startsWith('/_next/static/') ||
@@ -60,15 +64,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for immutable static chunks, manifest, and icons
+  // Cache-first for immutable production chunks, manifest, and icons;
+  // skip caching non-immutable /_next/static/ responses (e.g. next dev chunks)
   if (isCacheableAssetPath(url.pathname)) {
+    const isNextStatic = url.pathname.startsWith('/_next/static/');
     event.respondWith(
       caches.match(request).then((cached) => {
-        if (cached) {
+        if (cached && (!isNextStatic || isImmutableResponse(cached))) {
           return cached;
         }
         return fetch(request).then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
+          if (
+            response &&
+            response.status === 200 &&
+            response.type === 'basic' &&
+            (!isNextStatic || isImmutableResponse(response))
+          ) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
