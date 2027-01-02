@@ -207,9 +207,35 @@ export async function getDb(options: GetDbOptions = {}): Promise<DbClient> {
 
   if (!state.initPromise) {
     state.initPromise = (async () => {
-      const { ensureMigrated } = await import('./migrate');
+      const { ensureMigrated, listMigrationFiles } = await import('./migrate');
+      const skipSeed = options.skipAutoSeed || process.env.AUTO_SEED_DEMO === 'false';
+
+      // Fast-path remote Postgres cold starts with a single probe query
+      if (db.dialect === 'postgres-pg' && !process.env.VITEST) {
+        try {
+          const migrationFiles = await listMigrationFiles();
+          const probe = await db.query<{
+            migrations_count: number;
+            locations_count: number;
+          }>(`
+            SELECT
+              (SELECT COUNT(*)::int FROM schema_migrations) AS migrations_count,
+              (SELECT COUNT(*)::int FROM locations) AS locations_count
+          `);
+          const row = probe.rows[0];
+          const migrationsCurrent =
+            Number(row?.migrations_count ?? 0) >= migrationFiles.length;
+          const seedReady = skipSeed || Number(row?.locations_count ?? 0) > 0;
+          if (migrationsCurrent && seedReady) {
+            return;
+          }
+        } catch {
+          // Fresh or partially migrated DB — fall through to full idempotent bootstrap
+        }
+      }
+
       await ensureMigrated(db);
-      if (!options.skipAutoSeed && process.env.AUTO_SEED_DEMO !== 'false') {
+      if (!skipSeed) {
         const { seedDemoDataIfEmpty } = await import('../data/demo-seed');
         await seedDemoDataIfEmpty(db);
       }

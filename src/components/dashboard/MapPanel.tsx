@@ -13,7 +13,6 @@ import {
 import * as maplibregl from 'maplibre-gl';
 import { Deck, MapView } from '@deck.gl/core';
 import { PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
-import { Layers, MapPin, Navigation, Route, Truck, Maximize2 } from 'lucide-react';
 import type {
   ClusterDto,
   DispatchRunDto,
@@ -406,12 +405,12 @@ function MapPanelInner({
         const slot = idx % 4;
         const offset: [number, number] =
           slot === 0
-            ? [0, -22]
+            ? [0, -24]
             : slot === 1
-              ? [0, 22]
+              ? [0, 24]
               : slot === 2
-                ? [-48, -14]
-                : [48, -14];
+                ? [-64, -14]
+                : [64, 14];
         labelOffsets.set(v.vehicleId, offset);
       });
 
@@ -606,100 +605,87 @@ function MapPanelInner({
 
   return (
     <div className="space-y-4">
-      {/* Layer Toggles & Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Neutral Layer Toolbar & Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             aria-pressed={layers.hotspots}
             onClick={() => toggleLayer('hotspots')}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+            className={`min-h-[34px] rounded-md border px-3 text-xs font-medium transition-colors ${
               layers.hotspots
-                ? 'border-slate-900 bg-slate-900 text-amber-300'
-                : 'border-slate-300 bg-white text-slate-700'
+                ? 'border-zinc-900 bg-zinc-900 text-white'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
             }`}
           >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             H3 Hotspots
           </button>
           <button
             type="button"
             aria-pressed={layers.optimizedRoutes}
             onClick={() => toggleLayer('optimizedRoutes')}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+            className={`min-h-[34px] rounded-md border px-3 text-xs font-medium transition-colors ${
               layers.optimizedRoutes
-                ? 'border-cyan-700 bg-cyan-950 text-cyan-200'
-                : 'border-slate-300 bg-white text-slate-700'
+                ? 'border-zinc-900 bg-zinc-900 text-white'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
             }`}
           >
-            <Route className="h-3.5 w-3.5" aria-hidden="true" />
             Optimized Routes
           </button>
           <button
             type="button"
             aria-pressed={layers.fifoRoutes}
             onClick={() => toggleLayer('fifoRoutes')}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+            className={`min-h-[34px] rounded-md border px-3 text-xs font-medium transition-colors ${
               layers.fifoRoutes
-                ? 'border-orange-600 bg-orange-600 text-white'
-                : 'border-slate-300 bg-white text-slate-700'
+                ? 'border-zinc-900 bg-zinc-900 text-white'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
             }`}
           >
-            <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
             FIFO Baseline
           </button>
           <button
             type="button"
             aria-pressed={layers.fleet}
             onClick={() => toggleLayer('fleet')}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+            className={`min-h-[34px] rounded-md border px-3 text-xs font-medium transition-colors ${
               layers.fleet
-                ? 'border-emerald-700 bg-emerald-950 text-emerald-200'
-                : 'border-slate-300 bg-white text-slate-700'
+                ? 'border-zinc-900 bg-zinc-900 text-white'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
             }`}
           >
-            <Truck className="h-3.5 w-3.5" aria-hidden="true" />
             Live Fleet
           </button>
           <button
             type="button"
             onClick={handleFitBounds}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+            className="min-h-[34px] rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
           >
-            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
             Fit View
           </button>
         </div>
 
-        {/* Hotspot Legend */}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-              usingOfflineBasemap
-                ? 'border-amber-200 bg-amber-50 text-amber-900'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
-            }`}
-          >
-            {usingOfflineBasemap ? 'Offline UP Basemap' : 'OpenFreeMap Streets'}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-sm bg-red-500" aria-hidden="true" />
+        {/* Inline Legend */}
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
+          <span>{usingOfflineBasemap ? 'Offline basemap' : 'OpenFreeMap'}</span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-red-500" aria-hidden="true" />
             75–100
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-sm bg-amber-500" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" aria-hidden="true" />
             50–74
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-sm bg-teal-500" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-teal-500" aria-hidden="true" />
             &lt;50
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-5 rounded-full bg-cyan-500" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-4 rounded-full bg-cyan-500" aria-hidden="true" />
             Optimized
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-5 rounded-full bg-orange-500" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-4 rounded-full bg-orange-500" aria-hidden="true" />
             FIFO
           </span>
         </div>
@@ -708,7 +694,7 @@ function MapPanelInner({
       {/* Map Canvas Container */}
       <div
         data-testid="map-canvas-container"
-        className="relative h-[480px] w-full overflow-hidden rounded-2xl border border-slate-300 bg-slate-950 shadow-sm"
+        className="relative h-[480px] w-full overflow-hidden rounded-lg border border-zinc-200 bg-zinc-900"
       >
         {webglFailed ? (
           <Fallback2DSvgMap
@@ -731,13 +717,13 @@ function MapPanelInner({
         )}
       </div>
 
-      {/* Quick-Select Hotspot Bar (accessible complement to deck.gl canvas picking) */}
+      {/* Quick-Select Hotspot Bar */}
       {clusters.length > 0 && (
         <div
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs"
+          className="flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5"
           data-testid="map-hotspot-selector"
         >
-          <span className="text-xs font-bold text-slate-600">Inspect Hotspots:</span>
+          <span className="mr-1 text-xs font-medium text-zinc-500">Hotspots:</span>
           {clusters.slice(0, 10).map((cluster) => {
             const isSelected =
               selectedEntity?.kind === 'cluster' &&
@@ -748,15 +734,14 @@ function MapPanelInner({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedEntity({ kind: 'cluster', data: cluster })}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                className={`min-h-[30px] rounded-md border px-2.5 text-xs transition-colors ${
                   isSelected
-                    ? 'border-slate-900 bg-slate-900 text-amber-300'
-                    : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-amber-400 hover:bg-amber-50'
+                    ? 'border-zinc-900 bg-zinc-900 text-white'
+                    : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
                 }`}
               >
-                <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span className="capitalize">{cluster.category.replace('_', ' ')}</span>
-                <span className="font-mono text-[11px] opacity-80">
+                <span className="ml-1.5 font-mono text-[11px] opacity-75 tabular-nums">
                   {cluster.priorityScore.toFixed(0)}
                 </span>
               </button>
@@ -765,46 +750,40 @@ function MapPanelInner({
         </div>
       )}
 
-      {/* Click-to-Inspect Details Panel */}
+      {/* Inspect Details Panel */}
       {selectedEntity && (
         <div
-          className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+          className="rounded-lg border border-zinc-200 bg-white p-4"
           data-testid="map-inspect-panel"
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-amber-600" aria-hidden="true" />
-              <h3 className="text-sm font-bold text-slate-900">
-                {selectedEntity.kind === 'cluster'
-                  ? `H3 Cluster ${selectedEntity.data.h3Index} (${selectedEntity.data.category})`
-                  : `${selectedEntity.data.referenceCode} — ${selectedEntity.data.title}`}
-              </h3>
-            </div>
+            <h3 className="text-sm font-semibold text-zinc-900">
+              {selectedEntity.kind === 'cluster'
+                ? `H3 Cluster ${selectedEntity.data.h3Index} (${selectedEntity.data.category})`
+                : `${selectedEntity.data.referenceCode} — ${selectedEntity.data.title}`}
+            </h3>
             <button
               type="button"
               onClick={() => setSelectedEntity(null)}
-              className="min-h-[36px] rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              className="min-h-[30px] rounded-md border border-zinc-200 px-2.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
             >
               Close
             </button>
           </div>
 
           {selectedEntity.kind === 'cluster' ? (
-            <div className="mt-2 space-y-2 text-xs text-slate-700">
+            <div className="mt-2 space-y-2.5 text-xs text-zinc-600">
               <p>
-                Priority Score:{' '}
-                <strong>{selectedEntity.data.priorityScore.toFixed(0)} / 100</strong> ·
-                Corroboration: <strong>{selectedEntity.data.corroborationCount}</strong> ·
-                Status: <strong>{selectedEntity.data.status}</strong>
+                Priority:{' '}
+                <strong className="text-zinc-900">{selectedEntity.data.priorityScore.toFixed(0)} / 100</strong> ·
+                Reports: <strong className="text-zinc-900">{selectedEntity.data.corroborationCount}</strong> ·
+                Status: <strong className="text-zinc-900">{selectedEntity.data.status}</strong>
               </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 border-t border-zinc-100 pt-2.5 sm:grid-cols-4">
                 {selectedEntity.data.priorityBreakdown.factors.map((f) => (
-                  <div
-                    key={f.key}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-2"
-                  >
-                    <div className="font-semibold text-slate-900">{f.label}</div>
-                    <div className="text-amber-700 font-bold">
+                  <div key={f.key}>
+                    <div className="text-zinc-500">{f.label}</div>
+                    <div className="font-mono font-medium text-zinc-900 tabular-nums">
                       {f.points} / {f.maxPoints}
                     </div>
                   </div>
@@ -812,12 +791,12 @@ function MapPanelInner({
               </div>
             </div>
           ) : (
-            <div className="mt-2 text-xs text-slate-700 space-y-1">
-              <p>{selectedEntity.data.description}</p>
-              <p className="text-slate-500">
+            <div className="mt-2 text-xs text-zinc-600 space-y-1">
+              <p className="text-zinc-800">{selectedEntity.data.description}</p>
+              <p className="text-zinc-500">
                 {selectedEntity.data.addressLabel} · Severity:{' '}
-                <strong>{selectedEntity.data.severity}</strong> · Status:{' '}
-                <strong>{selectedEntity.data.status}</strong>
+                <strong className="text-zinc-900">{selectedEntity.data.severity}</strong> · Status:{' '}
+                <strong className="text-zinc-900">{selectedEntity.data.status}</strong>
               </p>
             </div>
           )}

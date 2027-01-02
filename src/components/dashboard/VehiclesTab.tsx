@@ -1,14 +1,5 @@
 'use client';
 
-import {
-  Compass,
-  MapPin,
-  Navigation,
-  Pause,
-  Play,
-  RotateCcw,
-  Truck,
-} from 'lucide-react';
 import type { VehicleDto } from '@/db/repository';
 import type { SimulationFrame, VehicleSimulationState } from '@/engine/types';
 import { StatusBadge, type BadgeTone } from '@/components/ui';
@@ -74,14 +65,15 @@ export function VehiclesTab({
 
   return (
     <div className="space-y-4" data-testid="vehicles-tab">
-      {/* Fleet Playback Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-800">
-          <Navigation className="h-4 w-4 text-teal-700" aria-hidden="true" />
-          <span>SIMULATED FLEET TELEMETRY</span>
+      {/* Playback Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="font-medium text-zinc-900">
+            SIMULATED FLEET TELEMETRY
+          </span>
           {simulationFrame && (
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700 tabular-nums">
-              Clock: {formatDuration(simulationFrame.elapsedSec)}
+            <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+              Clock {formatDuration(simulationFrame.elapsedSec)}
             </span>
           )}
         </div>
@@ -90,9 +82,8 @@ export function VehiclesTab({
           <button
             type="button"
             onClick={onReplay}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="min-h-[32px] rounded-md border border-zinc-300 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Replay from Depot
           </button>
 
@@ -100,34 +91,29 @@ export function VehiclesTab({
             type="button"
             aria-pressed={simLoop}
             onClick={onToggleLoop}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+            className={`min-h-[32px] rounded-md border px-2.5 text-xs font-medium ${
               simLoop
-                ? 'border-teal-700 bg-teal-700 text-white'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-zinc-900 bg-zinc-900 text-white'
+                : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50'
             }`}
           >
-            {simLoop ? (
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
             Loop: {simLoop ? 'On' : 'Off'}
           </button>
 
           <div
             role="group"
             aria-label="Simulation speed"
-            className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-slate-50"
+            className="inline-flex overflow-hidden rounded-md border border-zinc-300 bg-white"
           >
             {([1, 5, 10] as const).map((spd) => (
               <button
                 key={spd}
                 type="button"
                 onClick={() => onChangeSpeed(spd)}
-                className={`min-h-[36px] px-2.5 text-xs font-bold transition ${
+                className={`min-h-[32px] px-2.5 text-xs font-medium tabular-nums ${
                   simSpeed === spd
-                    ? 'bg-slate-900 text-amber-300'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-600 hover:bg-zinc-50'
                 }`}
               >
                 {spd}x
@@ -139,16 +125,15 @@ export function VehiclesTab({
             <button
               type="button"
               onClick={onFocusMap}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              className="min-h-[32px] rounded-md border border-zinc-300 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
             >
-              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-              Focus on Map
+              View on Map
             </button>
           )}
         </div>
       </div>
 
-      {/* Vehicle Cards Grid */}
+      {/* Vehicle Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {vehicles.map((veh) => {
           const sim = simById.get(veh.id);
@@ -167,23 +152,18 @@ export function VehiclesTab({
             <article
               key={veh.id}
               data-testid={`vehicle-card-${veh.id}`}
-              className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs"
+              className="rounded-lg border border-zinc-200 bg-white p-4"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-300 shrink-0">
-                    <Truck className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">{veh.name}</h3>
-                    <p className="text-xs text-slate-500">
-                      <span className="font-mono font-semibold text-slate-700">{veh.code}</span>
-                      {' · '}
-                      {veh.cityCode}
-                      {' · '}
-                      {formatEnumLabel(veh.vehicleType)}
-                    </p>
-                  </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900">{veh.name}</h3>
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    <span className="font-mono text-zinc-700">{veh.code}</span>
+                    {' · '}
+                    {veh.cityCode}
+                    {' · '}
+                    {formatEnumLabel(veh.vehicleType)}
+                  </p>
                 </div>
 
                 <StatusBadge
@@ -194,25 +174,24 @@ export function VehiclesTab({
                 />
               </div>
 
-              {/* Progress bar */}
+              {/* Progress */}
               <div className="mt-4">
-                <div className="mb-1 flex items-center justify-between text-xs text-slate-600">
-                  <span>Route Progress</span>
-                  <span className="font-bold text-slate-900 tabular-nums">
+                <div className="mb-1 flex items-center justify-between text-xs text-zinc-500">
+                  <span>Progress</span>
+                  <span className="font-medium text-zinc-900 tabular-nums">
                     {progressPct.toFixed(0)}%
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
-                      displayStatus === 'completed' ? 'bg-emerald-500' : 'bg-teal-600'
+                      displayStatus === 'completed' ? 'bg-emerald-600' : 'bg-teal-700'
                     }`}
                     style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }}
                   />
                 </div>
               </div>
 
-              {/* Stop Timeline Dots */}
               {totalStops > 0 && (
                 <div className="mt-3 flex items-center gap-1.5" aria-label="Stop progression">
                   {Array.from({ length: totalStops }).map((_, idx) => {
@@ -222,18 +201,18 @@ export function VehiclesTab({
                     return (
                       <div key={idx} className="flex flex-1 items-center gap-1">
                         <span
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                          className={`h-2 w-2 shrink-0 rounded-full ${
                             isDone
-                              ? 'bg-emerald-500'
+                              ? 'bg-emerald-600'
                               : isCurrent
-                                ? 'bg-amber-500 ring-2 ring-amber-200'
-                                : 'bg-slate-200'
+                                ? 'bg-amber-600 ring-2 ring-amber-100'
+                                : 'bg-zinc-200'
                           }`}
                         />
                         {idx < totalStops - 1 && (
                           <span
-                            className={`h-0.5 flex-1 rounded ${
-                              isDone ? 'bg-emerald-400' : 'bg-slate-200'
+                            className={`h-px flex-1 ${
+                              isDone ? 'bg-emerald-400' : 'bg-zinc-200'
                             }`}
                           />
                         )}
@@ -243,29 +222,28 @@ export function VehiclesTab({
                 </div>
               )}
 
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
-                  <dt className="text-slate-500">Current Stop</dt>
-                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-zinc-100 pt-3.5 text-xs">
+                <div>
+                  <dt className="text-zinc-500">Current Stop</dt>
+                  <dd className="mt-0.5 font-medium text-zinc-900 tabular-nums">
                     {currentStop}
                   </dd>
                 </div>
-                <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
-                  <dt className="text-slate-500">Live Coordinates</dt>
-                  <dd className="mt-0.5 flex items-center gap-1 font-mono font-semibold text-slate-900 tabular-nums">
-                    <Compass className="h-3 w-3 text-sky-600 shrink-0" aria-hidden="true" />
+                <div>
+                  <dt className="text-zinc-500">Coordinates</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                     {lat.toFixed(4)}, {lng.toFixed(4)}
                   </dd>
                 </div>
-                <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
-                  <dt className="text-slate-500">Capacity</dt>
-                  <dd className="mt-0.5 font-semibold text-slate-900">
-                    {veh.capacityUnits} cluster units
+                <div>
+                  <dt className="text-zinc-500">Capacity</dt>
+                  <dd className="mt-0.5 font-medium text-zinc-900">
+                    {veh.capacityUnits} units
                   </dd>
                 </div>
-                <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
-                  <dt className="text-slate-500">ETA Next Stop</dt>
-                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                <div>
+                  <dt className="text-zinc-500">ETA Next Stop</dt>
+                  <dd className="mt-0.5 font-medium text-zinc-900 tabular-nums">
                     {sim?.etaNextStopSec !== null && sim?.etaNextStopSec !== undefined
                       ? formatDuration(sim.etaNextStopSec)
                       : '—'}
@@ -273,16 +251,11 @@ export function VehiclesTab({
                 </div>
               </dl>
 
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {veh.capabilities.map((cap) => (
-                  <span
-                    key={cap}
-                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                  >
-                    {formatEnumLabel(cap)}
-                  </span>
-                ))}
-              </div>
+              {veh.capabilities.length > 0 && (
+                <p className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] text-zinc-500">
+                  {veh.capabilities.map(formatEnumLabel).join(' · ')}
+                </p>
+              )}
             </article>
           );
         })}

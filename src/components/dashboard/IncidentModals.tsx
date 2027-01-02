@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, ShieldCheck, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { MunicipalIncidentDto } from '@/db/repository';
 import type { CivicCategory, SeverityLevel } from '@/engine/types';
 
@@ -69,20 +69,19 @@ export function VerifyOverrideModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="verify-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
       data-testid="verify-override-modal"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-6 shadow-lg">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3
               id="verify-modal-title"
-              className="flex items-center gap-2 text-base font-bold text-slate-900"
+              className="text-base font-semibold text-zinc-900"
             >
-              <ShieldCheck className="h-5 w-5 text-amber-600" aria-hidden="true" />
               Verify / Override Triage
             </h3>
-            <p className="mt-0.5 font-mono text-xs text-slate-500">
+            <p className="mt-0.5 font-mono text-xs text-zinc-500">
               {incident.referenceCode}
             </p>
           </div>
@@ -90,17 +89,17 @@ export function VerifyOverrideModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div>
             <label
               htmlFor="override-category"
-              className="mb-1 block text-xs font-semibold text-slate-700"
+              className="mb-1 block text-xs font-medium text-zinc-700"
             >
               Category
             </label>
@@ -108,7 +107,7 @@ export function VerifyOverrideModal({
               id="override-category"
               value={category}
               onChange={(e) => setCategory(e.target.value as CivicCategory)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="w-full min-h-[40px] rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
             >
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>
@@ -122,7 +121,7 @@ export function VerifyOverrideModal({
             <div>
               <label
                 htmlFor="override-severity"
-                className="mb-1 block text-xs font-semibold text-slate-700"
+                className="mb-1 block text-xs font-medium text-zinc-700"
               >
                 Severity
               </label>
@@ -130,7 +129,7 @@ export function VerifyOverrideModal({
                 id="override-severity"
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value as SeverityLevel)}
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full min-h-[40px] rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
               >
                 {SEVERITIES.map((s) => (
                   <option key={s} value={s}>
@@ -142,7 +141,7 @@ export function VerifyOverrideModal({
             <div>
               <label
                 htmlFor="override-urgency"
-                className="mb-1 block text-xs font-semibold text-slate-700"
+                className="mb-1 block text-xs font-medium text-zinc-700"
               >
                 Urgency (1–100)
               </label>
@@ -153,7 +152,7 @@ export function VerifyOverrideModal({
                 max={100}
                 value={urgencyScore}
                 onChange={(e) => setUrgencyScore(Number(e.target.value))}
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full min-h-[40px] rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums"
               />
             </div>
           </div>
@@ -161,7 +160,7 @@ export function VerifyOverrideModal({
           <div>
             <label
               htmlFor="override-note"
-              className="mb-1 block text-xs font-semibold text-slate-700"
+              className="mb-1 block text-xs font-medium text-zinc-700"
             >
               Operator Audit Note
             </label>
@@ -171,7 +170,7 @@ export function VerifyOverrideModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Reason for triage verification or override..."
-              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
+              className="w-full rounded-md border border-zinc-300 bg-white p-3 text-sm text-zinc-900"
             />
           </div>
 
@@ -185,7 +184,7 @@ export function VerifyOverrideModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="min-h-[38px] rounded-md border border-zinc-300 bg-white px-4 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
             >
               Cancel
             </button>
@@ -193,7 +192,7 @@ export function VerifyOverrideModal({
               type="submit"
               disabled={submitting}
               data-testid="confirm-verify-btn"
-              className="min-h-[44px] rounded-xl bg-slate-900 px-5 py-2 text-xs font-semibold text-amber-300 hover:bg-slate-800 disabled:opacity-60"
+              className="min-h-[38px] rounded-md bg-zinc-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
             >
               {submitting ? 'Saving...' : 'Save Triage Override'}
             </button>
@@ -254,20 +253,19 @@ export function ResolveIncidentModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="resolve-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
       data-testid="resolve-incident-modal"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-6 shadow-lg">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3
               id="resolve-modal-title"
-              className="flex items-center gap-2 text-base font-bold text-slate-900"
+              className="text-base font-semibold text-zinc-900"
             >
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
               Mark Incident Resolved
             </h3>
-            <p className="mt-0.5 font-mono text-xs text-slate-500">
+            <p className="mt-0.5 font-mono text-xs text-zinc-500">
               {incident.referenceCode}
             </p>
           </div>
@@ -275,22 +273,21 @@ export function ResolveIncidentModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <p className="text-xs text-slate-600">
-            Resolving this report updates the parent H3 cluster corroboration count and
-            recomputes remaining priority score atomically.
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+          <p className="text-xs text-zinc-600">
+            Updates the cluster count and recomputes remaining priority score.
           </p>
 
           <div>
             <label
               htmlFor="resolve-note-input"
-              className="mb-1 block text-xs font-semibold text-slate-700"
+              className="mb-1 block text-xs font-medium text-zinc-700"
             >
               Resolution Note
             </label>
@@ -299,7 +296,7 @@ export function ResolveIncidentModal({
               rows={3}
               value={resolutionNote}
               onChange={(e) => setResolutionNote(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
+              className="w-full rounded-md border border-zinc-300 bg-white p-3 text-sm text-zinc-900"
             />
           </div>
 
@@ -313,7 +310,7 @@ export function ResolveIncidentModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="min-h-[38px] rounded-md border border-zinc-300 bg-white px-4 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
             >
               Cancel
             </button>
@@ -321,7 +318,7 @@ export function ResolveIncidentModal({
               type="submit"
               disabled={submitting}
               data-testid="confirm-resolve-btn"
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[38px] rounded-md bg-zinc-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
             >
               {submitting ? 'Resolving...' : 'Confirm Resolution'}
             </button>

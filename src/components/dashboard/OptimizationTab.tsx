@@ -1,18 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  FlaskConical,
-  Lock,
-  Play,
-  RotateCcw,
-  Route,
-  TrendingDown,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -27,7 +16,7 @@ import type { DispatchRunDto, VehicleDto } from '@/db/repository';
 import type { CityCode } from '@/engine/types';
 import type { WhatIfSimulationResult } from '@/engine/vrp/solver';
 import type { OperatorRole } from '@/lib/auth';
-import { ChartContainer, MetricCard, StatusBadge } from '@/components/ui';
+import { ChartContainer } from '@/components/ui';
 
 interface OptimizationTabProps {
   cityCode: CityCode | 'ALL';
@@ -229,43 +218,22 @@ export function OptimizationTab({
     : [];
 
   return (
-    <div className="space-y-6" data-testid="optimization-tab">
-      {/* Control Header */}
-      <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs">
+    <div className="space-y-5" data-testid="optimization-tab">
+      {/* Compact Header Bar */}
+      <section className="rounded-lg border border-zinc-200 bg-white px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-              <Route className="h-5 w-5 text-teal-700" aria-hidden="true" />
-              CVRP Route Optimization (FIFO vs. Clarke-Wright + 2-Opt)
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h2 className="text-base font-semibold text-zinc-900">
+              Route Optimization
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Compares naive first-in-first-out queuing against capacity-aware,
-              urgency-weighted Clarke-Wright Savings + 2-Opt dispatch on the identical cluster set.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={optimizing}
-            onClick={handleOptimize}
-            data-testid="optimize-dispatch-btn"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-amber-300 hover:bg-slate-800 disabled:opacity-60"
-          >
-            <Play className="h-4 w-4" aria-hidden="true" />
-            {optimizing ? 'Optimizing...' : `Optimize Dispatch (${cityCode})`}
-          </button>
-        </div>
-
-        {/* Admin-Only Controls Bar (compact & clear RBAC status) */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <Lock className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-            <span>
-              <strong>Admin Controls:</strong>{' '}
-              {isAdmin
-                ? 'Authorized as admin'
-                : 'Restricted to admin role (403 enforced server-side)'}
-            </span>
+            {dispatch && (
+              <span
+                data-testid="routing-source-badge"
+                className="text-xs text-zinc-500"
+              >
+                Routing: {formatRoutingLabel(dispatch.routingSource)}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -274,9 +242,9 @@ export function OptimizationTab({
               disabled={!isAdmin || resetting}
               onClick={handleReset}
               data-testid="admin-reset-dispatch-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              title={isAdmin ? 'Reset demo dispatch' : 'Admin role required'}
+              className="min-h-[36px] rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               {resetting ? 'Resetting...' : 'Reset Demo Dispatch'}
             </button>
             <button
@@ -284,243 +252,277 @@ export function OptimizationTab({
               disabled={!isAdmin || exporting}
               onClick={handleExportAudit}
               data-testid="admin-export-audit-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              title={isAdmin ? 'Export audit log JSON' : 'Admin role required'}
+              className="min-h-[36px] rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {exporting ? 'Exporting...' : 'Export Audit Log'}
+            </button>
+            <button
+              type="button"
+              disabled={optimizing}
+              onClick={handleOptimize}
+              data-testid="optimize-dispatch-btn"
+              className="min-h-[36px] rounded-md bg-zinc-900 px-4 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
+            >
+              {optimizing ? 'Optimizing...' : `Optimize Dispatch (${cityCode})`}
             </button>
           </div>
         </div>
 
+        {!isAdmin && (
+          <p className="mt-2 text-[11px] text-zinc-400">
+            Reset and audit export require admin role.
+          </p>
+        )}
+
         {actionMessage && (
-          <p
-            role="status"
-            className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900"
-          >
+          <p role="status" className="mt-3 text-xs font-medium text-emerald-700">
             {actionMessage}
           </p>
         )}
         {actionError && (
-          <p
-            role="alert"
-            className="mt-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-900"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <p role="alert" className="mt-3 text-xs font-medium text-red-700">
             {actionError}
           </p>
         )}
       </section>
 
-      {/* Side-by-Side FIFO vs Optimized + Chart */}
       {dispatch ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span data-testid="routing-source-badge">
-              <StatusBadge
-                label={`Routing: ${formatRoutingLabel(dispatch.routingSource)}`}
-                tone={dispatch.routingSource === 'osrm' ? 'emerald' : 'amber'}
-                dot
-              />
-            </span>
-            {dispatch.routingSource !== 'osrm' && (
-              <span className="text-xs text-slate-500">
-                Using UP road-circuity distance factor (1.32× haversine at 28 km/h).
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {/* FIFO Baseline */}
-            <section className="rounded-xl border border-slate-200 border-t-[3px] border-t-orange-500 bg-white p-5 shadow-xs">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          {/* Unified 3-Column Comparison Card */}
+          <section className="grid grid-cols-1 divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 bg-white md:grid-cols-3 md:divide-x md:divide-y-0">
+            <div className="p-5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
                 FIFO Baseline
               </p>
               <dl className="mt-3 space-y-2 text-sm tabular-nums">
                 <div className="flex justify-between">
-                  <dt className="text-slate-600">Distance</dt>
-                  <dd className="font-bold text-slate-900">
+                  <dt className="text-zinc-500">Distance</dt>
+                  <dd className="font-medium text-zinc-900">
                     {dispatch.baselineDistanceKm.toFixed(2)} km
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-600">Duration</dt>
-                  <dd className="font-bold text-slate-900">
+                  <dt className="text-zinc-500">Duration</dt>
+                  <dd className="font-medium text-zinc-900">
                     {dispatch.baselineDurationMin.toFixed(1)} min
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-600">Urgency Delay Idx</dt>
-                  <dd className="font-bold text-slate-900">
+                  <dt className="text-zinc-500">Urgency Delay</dt>
+                  <dd className="font-medium text-zinc-900">
                     {(dispatch.baselineUrgencyWeightedDelay / 1000).toFixed(2)}k
                   </dd>
                 </div>
               </dl>
-            </section>
+            </div>
 
-            {/* Optimized Clarke-Wright + 2-Opt */}
-            <section className="rounded-xl border border-cyan-200 border-t-[3px] border-t-cyan-600 bg-cyan-50/40 p-5 shadow-xs">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-cyan-900">
+            <div className="p-5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
                 Optimized (Clarke-Wright + 2-Opt)
               </p>
               <dl className="mt-3 space-y-2 text-sm tabular-nums">
                 <div className="flex justify-between">
-                  <dt className="text-slate-700">Distance</dt>
-                  <dd className="font-bold text-slate-950">
+                  <dt className="text-zinc-500">Distance</dt>
+                  <dd className="font-semibold text-zinc-900">
                     {dispatch.optimizedDistanceKm.toFixed(2)} km
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-700">Duration</dt>
-                  <dd className="font-bold text-slate-950">
+                  <dt className="text-zinc-500">Duration</dt>
+                  <dd className="font-semibold text-zinc-900">
                     {dispatch.optimizedDurationMin.toFixed(1)} min
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-700">Urgency Delay Idx</dt>
-                  <dd className="font-bold text-slate-950">
+                  <dt className="text-zinc-500">Urgency Delay</dt>
+                  <dd className="font-semibold text-zinc-900">
                     {(dispatch.optimizedUrgencyWeightedDelay / 1000).toFixed(2)}k
                   </dd>
                 </div>
               </dl>
-            </section>
+            </div>
 
-            {/* Savings Summary */}
-            <section className="rounded-xl border border-emerald-200 border-t-[3px] border-t-emerald-600 bg-emerald-50/50 p-5 shadow-xs">
-              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-900">
-                <TrendingDown className="h-4 w-4" aria-hidden="true" />
+            <div className="p-5 bg-zinc-50/40">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
                 Efficiency Gains
               </p>
-              <div className="mt-3 space-y-2 tabular-nums">
+              <div className="mt-3 space-y-2.5 tabular-nums">
                 <div>
-                  <span className="text-xs text-slate-600">Distance Savings</span>
                   <p
                     data-testid="distance-savings-pct"
-                    className="text-2xl font-extrabold text-emerald-900"
+                    className="text-2xl font-semibold tracking-tight text-emerald-700 leading-none"
                   >
                     {dispatch.savingsPct.toFixed(1)}%
                   </p>
-                  <p className="text-[11px] text-emerald-800">
-                    {(dispatch.baselineDistanceKm - dispatch.optimizedDistanceKm).toFixed(1)} km shorter
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {(dispatch.baselineDistanceKm - dispatch.optimizedDistanceKm).toFixed(1)} km distance saved
                   </p>
                 </div>
-                <div className="border-t border-emerald-200/70 pt-2">
-                  <span className="text-xs text-slate-600">Urgency Delay Reduction</span>
-                  <p className="text-lg font-bold text-emerald-800">
+                <div className="border-t border-zinc-200 pt-2 text-xs text-zinc-600">
+                  Urgency delay reduced by{' '}
+                  <span className="font-semibold text-zinc-900">
                     {dispatch.urgencyReductionPct.toFixed(1)}%
-                  </p>
+                  </span>
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* Chart + Planned Routes Side by Side */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <ChartContainer
+              title="FIFO vs. Optimized"
+              className="lg:col-span-7"
+              heightClass="h-60"
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={comparisonChartData}
+                  margin={{ top: 8, right: 16, left: -12, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
+                  <XAxis
+                    dataKey="metric"
+                    tick={{ fontSize: 11, fill: '#52525b' }}
+                    axisLine={{ stroke: '#d4d4d8' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#71717a' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#ffffff',
+                      borderColor: '#e4e4e7',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      color: '#18181b',
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: '#52525b' }} />
+                  <Bar dataKey="FIFO" fill="#d97706" radius={[3, 3, 0, 0]} maxBarSize={42} />
+                  <Bar dataKey="Optimized" fill="#0f766e" radius={[3, 3, 0, 0]} maxBarSize={42} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartContainer>
+
+            <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white lg:col-span-5">
+              <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
+                <h3 className="text-sm font-semibold text-zinc-900">
+                  Planned Routes
+                </h3>
+                <span className="text-xs text-zinc-500 tabular-nums">
+                  {dispatch.routes.length} crews
+                </span>
+              </div>
+              <ul className="divide-y divide-zinc-100">
+                {dispatch.routes.map((route) => {
+                  const loadPct = Math.min(
+                    100,
+                    Math.round((route.loadUnits / Math.max(1, route.capacityUnits)) * 100)
+                  );
+                  return (
+                    <li key={route.vehicleId} className="px-4 py-3 text-xs">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-medium text-zinc-900 truncate">
+                          {route.vehicleCode} · {route.vehicleName}
+                        </span>
+                        <span className="font-mono text-[11px] text-zinc-500 shrink-0 tabular-nums">
+                          {route.stops.length} {route.stops.length === 1 ? 'stop' : 'stops'} ·{' '}
+                          {route.totalDistanceKm.toFixed(1)} km
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-100">
+                          <div
+                            className={`h-full rounded-full ${
+                              loadPct >= 85 ? 'bg-amber-600' : 'bg-teal-700'
+                            }`}
+                            style={{ width: `${loadPct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono text-[10px] text-zinc-500 tabular-nums shrink-0">
+                          {route.loadUnits}/{route.capacityUnits} ({loadPct}%)
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           </div>
 
-          {/* Recharts FIFO vs Optimized Chart */}
-          <ChartContainer
-            title="FIFO Baseline vs. Optimized Dispatch"
-            subtitle="Side-by-side reduction in total travel km, route duration, and urgency-weighted delay (×1,000)"
-            badge={dispatch.routingSource === 'osrm' ? 'OSRM' : 'Circuity Est.'}
-            heightClass="h-64"
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={comparisonChartData}
-                margin={{ top: 8, right: 16, left: -12, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis
-                  dataKey="metric"
-                  tick={{ fontSize: 12, fill: '#334155' }}
-                  axisLine={{ stroke: '#cbd5e1' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#475569' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0b1628',
-                    borderColor: '#1e293b',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    color: '#f8fafc',
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="FIFO" fill="#f97316" radius={[4, 4, 0, 0]} maxBarSize={44} />
-                <Bar dataKey="Optimized" fill="#0d9488" radius={[4, 4, 0, 0]} maxBarSize={44} />
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartContainer>
-
           {/* Expandable Solver Telemetry */}
-          <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <section className="rounded-lg border border-zinc-200 bg-white">
             <button
               type="button"
               aria-expanded={telemetryExpanded}
               onClick={() => setTelemetryExpanded((prev) => !prev)}
               data-testid="solver-telemetry-toggle"
-              className="flex w-full min-h-[44px] items-center justify-between px-5 py-3 text-left text-sm font-bold text-slate-900 hover:bg-slate-50"
+              className="flex w-full min-h-[42px] items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-zinc-800 hover:bg-zinc-50"
             >
               <span>Solver Telemetry ({dispatch.telemetry.algorithm})</span>
               {telemetryExpanded ? (
-                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                <ChevronUp className="h-4 w-4 text-zinc-500" aria-hidden="true" />
               ) : (
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                <ChevronDown className="h-4 w-4 text-zinc-500" aria-hidden="true" />
               )}
             </button>
 
             {telemetryExpanded && (
               <div
                 data-testid="solver-telemetry-panel"
-                className="border-t border-slate-200 p-5"
+                className="border-t border-zinc-200 px-4 py-4"
               >
-                <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">Iterations</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs sm:grid-cols-4">
+                  <div>
+                    <dt className="text-zinc-500">Iterations</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.telemetry.iterations}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">Savings Pairs</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">Savings Pairs</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.telemetry.savingsPairsEvaluated}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">2-Opt Swaps</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">2-Opt Swaps</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.telemetry.twoOptSwaps}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">Relocate Moves</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">Relocate Moves</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.telemetry.relocateMoves}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">Compute Time</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">Compute Time</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.telemetry.computeTimeMs.toFixed(2)} ms
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">Feasibility Violations</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">Feasibility Violations</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.telemetry.feasibilityViolations}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">FIFO Dominance Floor</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">FIFO Dominance Floor</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900">
                       {dispatch.telemetry.fifoFloorApplied ? 'Applied' : 'Not needed'}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <dt className="text-slate-500">Composite Cost (Opt/FIFO)</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                  <div>
+                    <dt className="text-zinc-500">Composite Cost (Opt/FIFO)</dt>
+                    <dd className="mt-0.5 font-mono font-medium text-zinc-900 tabular-nums">
                       {dispatch.optimizedCompositeCost.toFixed(2)} /{' '}
                       {dispatch.baselineCompositeCost.toFixed(2)}
                     </dd>
@@ -529,68 +531,25 @@ export function OptimizationTab({
               </div>
             )}
           </section>
-
-          {/* Planned Vehicle Routes Load Summary */}
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <h3 className="mb-3 text-sm font-bold text-slate-900">
-              Planned Vehicle Routes ({dispatch.routes.length})
-            </h3>
-            <div className="space-y-2.5">
-              {dispatch.routes.map((route) => {
-                const loadPct = Math.min(
-                  100,
-                  Math.round((route.loadUnits / Math.max(1, route.capacityUnits)) * 100)
-                );
-                return (
-                  <div
-                    key={route.vehicleId}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">
-                        {route.vehicleCode} — {route.vehicleName}
-                      </span>
-                      <span className="font-mono text-slate-700 tabular-nums">
-                        {route.stops.length} {route.stops.length === 1 ? 'stop' : 'stops'} ·{' '}
-                        {route.totalDistanceKm.toFixed(2)} km · {route.totalDurationMin.toFixed(1)}{' '}
-                        min · Load {route.loadUnits}/{route.capacityUnits} ({loadPct}%)
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className={`h-full rounded-full ${
-                          loadPct >= 85 ? 'bg-amber-500' : 'bg-teal-600'
-                        }`}
-                        style={{ width: `${loadPct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
         </>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-lg border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
           No dispatch run yet for {cityCode}. Click &ldquo;Optimize Dispatch&rdquo; to compute routes.
         </div>
       )}
 
-      {/* What-If Crew Capacity & Monsoon Surge Simulator (inspired by GHOSTQUEUE) */}
+      {/* Compact What-If Scenario Simulator */}
       <section
         data-testid="what-if-simulator"
-        className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4"
+        className="rounded-lg border border-zinc-200 bg-white p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <FlaskConical className="h-4 w-4 text-teal-700" aria-hidden="true" />
-              What-If Crew Capacity &amp; Monsoon Surge Simulator
-              <StatusBadge label="Simulated" tone="slate" />
+            <h3 className="text-sm font-semibold text-zinc-900">
+              What-If Capacity Simulator
             </h3>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Stress-test municipal dispatch read-only against monsoon complaint surges, truck
-              outages, or temporary rapid-response vans without modifying live records.
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Read-only stress test against demand surges and crew outages.
             </p>
           </div>
           <button
@@ -598,21 +557,22 @@ export function OptimizationTab({
             disabled={simulating}
             onClick={handleRunSimulation}
             data-testid="run-whatif-btn"
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+            className="min-h-[36px] rounded-md border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 hover:bg-zinc-900 hover:text-white disabled:opacity-60"
           >
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            {simulating ? 'Simulating...' : 'Run What-If Scenario'}
+            {simulating ? 'Simulating...' : 'Run Scenario'}
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+        <div className="grid grid-cols-1 gap-5 border-t border-zinc-100 pt-4 md:grid-cols-3">
+          <div>
             <label
               htmlFor="whatif-demand"
-              className="flex items-center justify-between text-xs font-semibold text-slate-700"
+              className="flex items-center justify-between text-xs text-zinc-600"
             >
-              <span>Monsoon Demand Multiplier</span>
-              <span className="font-mono text-teal-800">{demandMultiplier.toFixed(1)}×</span>
+              <span>Demand Multiplier</span>
+              <span className="font-mono font-medium text-zinc-900 tabular-nums">
+                {demandMultiplier.toFixed(1)}×
+              </span>
             </label>
             <input
               id="whatif-demand"
@@ -622,38 +582,33 @@ export function OptimizationTab({
               step={0.1}
               value={demandMultiplier}
               onChange={(e) => setDemandMultiplier(Number(e.target.value))}
-              className="mt-2.5 w-full accent-teal-700"
+              className="mt-2.5 w-full accent-zinc-900"
             />
-            <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-              <span>1.0× Normal</span>
-              <span>2.5× Peak Surge</span>
-            </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+          <div>
             <label
               htmlFor="whatif-extra-vans"
-              className="flex items-center justify-between text-xs font-semibold text-slate-700"
+              className="block text-xs text-zinc-600"
             >
-              <span>Extra Rapid-Response Vans</span>
-              <span className="font-mono text-teal-800">+{extraRapidVans}</span>
+              Extra Rapid Vans
             </label>
             <select
               id="whatif-extra-vans"
               value={extraRapidVans}
               onChange={(e) => setExtraRapidVans(Number(e.target.value))}
-              className="mt-2 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900"
+              className="mt-1.5 w-full min-h-[36px] rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
             >
               <option value={0}>0 (Current Fleet)</option>
-              <option value={1}>+1 Rapid Response Van</option>
-              <option value={2}>+2 Rapid Response Vans</option>
-              <option value={3}>+3 Rapid Response Vans</option>
+              <option value={1}>+1 Rapid Van</option>
+              <option value={2}>+2 Rapid Vans</option>
+              <option value={3}>+3 Rapid Vans</option>
             </select>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-xs font-semibold text-slate-700">Simulate Crew Maintenance</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+          <div>
+            <p className="text-xs text-zinc-600">Crews Offline</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               {vehicles.map((v) => {
                 const disabled = disabledVehicleIds.includes(v.id);
                 return (
@@ -662,10 +617,10 @@ export function OptimizationTab({
                     type="button"
                     aria-pressed={disabled}
                     onClick={() => toggleVehicleOutage(v.id)}
-                    className={`rounded-md border px-2 py-1 font-mono text-[10px] font-bold transition ${
+                    className={`rounded-md border px-2 py-1 font-mono text-[10px] font-medium ${
                       disabled
-                        ? 'border-red-400 bg-red-100 text-red-900 line-through'
-                        : 'border-slate-300 bg-white text-slate-700 hover:border-amber-400'
+                        ? 'border-red-300 bg-red-50 text-red-700 line-through'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
                     }`}
                   >
                     {v.code}
@@ -677,80 +632,82 @@ export function OptimizationTab({
         </div>
 
         {simError && (
-          <p role="alert" className="text-xs font-semibold text-red-700">
+          <p role="alert" className="text-xs font-medium text-red-700">
             {simError}
           </p>
         )}
 
         {simResult && (
-          <div className="space-y-4 border-t border-slate-200 pt-4">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <MetricCard
-                label="Distance Delta"
-                value={`${simResult.deltas.distanceKm >= 0 ? '+' : ''}${simResult.deltas.distanceKm.toFixed(1)}`}
-                unit="km"
-                accent={simResult.deltas.distanceKm <= 0 ? 'emerald' : 'amber'}
-                subtext={`${simResult.baseline.distanceKm.toFixed(1)} → ${simResult.simulated.distanceKm.toFixed(1)} km`}
-              />
-              <MetricCard
-                label="Duration Delta"
-                value={`${simResult.deltas.durationMin >= 0 ? '+' : ''}${simResult.deltas.durationMin.toFixed(1)}`}
-                unit="min"
-                accent={simResult.deltas.durationMin <= 0 ? 'emerald' : 'amber'}
-                subtext={`${simResult.baseline.durationMin.toFixed(0)} → ${simResult.simulated.durationMin.toFixed(0)} min`}
-              />
-              <MetricCard
-                label="Urgency Idx Delta"
-                value={`${simResult.deltas.urgencyWeightedDelay >= 0 ? '+' : ''}${(simResult.deltas.urgencyWeightedDelay / 1000).toFixed(2)}k`}
-                accent={simResult.deltas.urgencyWeightedDelay <= 0 ? 'emerald' : 'red'}
-                subtext="Weighted response delay"
-              />
-              <MetricCard
-                label="Unassigned Hotspots"
-                value={simResult.simulated.unassignedClusters}
-                accent={simResult.simulated.unassignedClusters === 0 ? 'emerald' : 'red'}
-                subtext={`${simResult.simulated.servedClusters} served · ${simResult.simulated.activeVehicles} crews active`}
-              />
+          <div className="space-y-4 border-t border-zinc-200 pt-4">
+            <div className="grid grid-cols-2 divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <div className="px-4 py-3">
+                <p className="text-[11px] text-zinc-500">Distance Delta</p>
+                <p className="mt-0.5 text-lg font-semibold text-zinc-900 tabular-nums">
+                  {simResult.deltas.distanceKm >= 0 ? '+' : ''}
+                  {simResult.deltas.distanceKm.toFixed(1)} km
+                </p>
+              </div>
+              <div className="px-4 py-3">
+                <p className="text-[11px] text-zinc-500">Duration Delta</p>
+                <p className="mt-0.5 text-lg font-semibold text-zinc-900 tabular-nums">
+                  {simResult.deltas.durationMin >= 0 ? '+' : ''}
+                  {simResult.deltas.durationMin.toFixed(1)} min
+                </p>
+              </div>
+              <div className="px-4 py-3">
+                <p className="text-[11px] text-zinc-500">Urgency Delta</p>
+                <p className="mt-0.5 text-lg font-semibold text-zinc-900 tabular-nums">
+                  {simResult.deltas.urgencyWeightedDelay >= 0 ? '+' : ''}
+                  {(simResult.deltas.urgencyWeightedDelay / 1000).toFixed(2)}k
+                </p>
+              </div>
+              <div className="px-4 py-3">
+                <p className="text-[11px] text-zinc-500">Unassigned Hotspots</p>
+                <p
+                  className={`mt-0.5 text-lg font-semibold tabular-nums ${
+                    simResult.simulated.unassignedClusters === 0
+                      ? 'text-emerald-700'
+                      : 'text-red-700'
+                  }`}
+                >
+                  {simResult.simulated.unassignedClusters}
+                </p>
+              </div>
             </div>
 
-            <ChartContainer
-              title="Baseline vs. Simulated Scenario"
-              subtitle={`Demand ${simResult.scenario.demandMultiplier.toFixed(1)}× · ${simResult.scenario.disabledVehicleIds.length} offline · +${simResult.scenario.extraRapidVans} rapid vans`}
-              badge="Simulated"
-              heightClass="h-56"
-            >
+            <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={simChartData}
                   margin={{ top: 8, right: 16, left: -12, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                   <XAxis
                     dataKey="metric"
-                    tick={{ fontSize: 12, fill: '#334155' }}
-                    axisLine={{ stroke: '#cbd5e1' }}
+                    tick={{ fontSize: 11, fill: '#52525b' }}
+                    axisLine={{ stroke: '#d4d4d8' }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: '#475569' }}
+                    tick={{ fontSize: 11, fill: '#71717a' }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0b1628',
-                      borderColor: '#1e293b',
-                      borderRadius: '8px',
+                      backgroundColor: '#ffffff',
+                      borderColor: '#e4e4e7',
+                      borderRadius: '6px',
                       fontSize: '12px',
-                      color: '#f8fafc',
+                      color: '#18181b',
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="Baseline" fill="#64748b" radius={[4, 4, 0, 0]} maxBarSize={44} />
-                  <Bar dataKey="Scenario" fill="#0d9488" radius={[4, 4, 0, 0]} maxBarSize={44} />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: '#52525b' }} />
+                  <Bar dataKey="Baseline" fill="#71717a" radius={[3, 3, 0, 0]} maxBarSize={42} />
+                  <Bar dataKey="Scenario" fill="#0f766e" radius={[3, 3, 0, 0]} maxBarSize={42} />
                 </BarChart>
               </ResponsiveContainer>
-            </ChartContainer>
+            </div>
           </div>
         )}
       </section>

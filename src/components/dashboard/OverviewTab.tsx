@@ -1,16 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardList,
-  Layers,
-  Send,
-  ShieldAlert,
-  Truck,
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -28,7 +18,7 @@ import type {
   MunicipalIncidentDto,
   MunicipalStateDto,
 } from '@/db/repository';
-import { ChartContainer, MetricCard, StatusBadge } from '@/components/ui';
+import { ChartContainer, StatusBadge } from '@/components/ui';
 
 interface OverviewTabProps {
   stats: MunicipalStateDto['stats'];
@@ -54,35 +44,41 @@ function formatAuditEntry(log: AuditLogDto): { title: string; detail: string } {
           ? `${log.payload.savingsPct.toFixed(1)}% km saved`
           : 'Routes updated';
       return {
-        title: `Dispatch Optimized${city ? ` (${city})` : ''}`,
+        title: `Dispatch optimized${city ? ` (${city})` : ''}`,
         detail: pct,
       };
     }
     case 'dispatch_reset':
       return {
-        title: `Demo Dispatch Reset${city ? ` (${city})` : ''}`,
-        detail: 'Returned active crews & clusters to open queue',
+        title: `Dispatch reset${city ? ` (${city})` : ''}`,
+        detail: 'Returned active crews to open queue',
       };
     case 'incident_created':
       return {
-        title: 'New Report Filed',
-        detail: [ref, city, typeof log.payload?.category === 'string' ? formatCategoryLabel(log.payload.category) : '']
+        title: 'Report filed',
+        detail: [
+          ref,
+          city,
+          typeof log.payload?.category === 'string'
+            ? formatCategoryLabel(log.payload.category)
+            : '',
+        ]
           .filter(Boolean)
           .join(' · '),
       };
     case 'triage_overridden':
       return {
-        title: 'Triage Verified / Overridden',
-        detail: ref || 'Operator updated classification',
+        title: 'Triage updated',
+        detail: ref || 'Operator override',
       };
     case 'incident_resolved':
       return {
-        title: 'Incident Resolved',
-        detail: ref || 'Marked completed by operator',
+        title: 'Report resolved',
+        detail: ref || 'Marked resolved',
       };
     case 'operator_login':
       return {
-        title: 'Operator Sign In',
+        title: 'Operator sign in',
         detail: `${log.actorId} (${log.actorRole})`,
       };
     default:
@@ -94,13 +90,26 @@ function formatAuditEntry(log: AuditLogDto): { title: string; detail: string } {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  pothole: '#d97706',
+  pothole: '#b45309',
   garbage: '#64748b',
-  drainage: '#0284c7',
-  streetlight: '#8b5cf6',
-  water_supply: '#0d9488',
-  hazard: '#dc2626',
+  drainage: '#0369a1',
+  streetlight: '#6d28d9',
+  water_supply: '#0f766e',
+  hazard: '#b91c1c',
 };
+
+const FACTOR_SHORT: Record<string, string> = {
+  urgency: 'Urg',
+  corroboration: 'Rep',
+  sensitive_zone: 'Zone',
+  sensitiveZone: 'Zone',
+  aging: 'Age',
+  age: 'Age',
+};
+
+function shortFactorLabel(key: string, fallbackLabel: string): string {
+  return FACTOR_SHORT[key] ?? fallbackLabel.split(' ')[0];
+}
 
 export function OverviewTab({
   stats,
@@ -108,10 +117,23 @@ export function OverviewTab({
   incidents = [],
   auditLogs,
 }: OverviewTabProps) {
+  const [showAllClusters, setShowAllClusters] = useState(false);
+  const [expandedClusterIds, setExpandedClusterIds] = useState<string[]>([]);
+
   const activeClusters = useMemo(
     () => clusters.filter((c) => c.status !== 'resolved'),
     [clusters]
   );
+
+  const visibleClusters = showAllClusters
+    ? activeClusters
+    : activeClusters.slice(0, 10);
+
+  const toggleClusterDetails = (id: string) => {
+    setExpandedClusterIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   const categoryChartData = useMemo(() => {
     const grouped = new Map<string, { count: number; prioritySum: number }>();
@@ -145,96 +167,70 @@ export function OverviewTab({
     ];
   }, [incidents]);
 
+  const kpis = [
+    { label: 'Total Reports', value: stats.totalIncidents },
+    { label: 'Open', value: stats.openIncidents },
+    { label: 'Dispatched', value: stats.dispatchedIncidents },
+    { label: 'Resolved', value: stats.resolvedIncidents },
+    { label: 'Active Clusters', value: stats.activeClusters },
+    { label: 'Fleet Ready', value: stats.availableVehicles },
+  ];
+
   return (
-    <div className="space-y-6" data-testid="overview-tab">
-      {/* Executive KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <MetricCard
-          label="Total Reports"
-          value={stats.totalIncidents}
-          icon={ClipboardList}
-          accent="slate"
-          subtext="All statuses in view"
-        />
-        <MetricCard
-          label="Open / Triaged"
-          value={stats.openIncidents}
-          icon={AlertTriangle}
-          accent="amber"
-          subtext="Awaiting crew dispatch"
-        />
-        <MetricCard
-          label="Dispatched"
-          value={stats.dispatchedIncidents}
-          icon={Send}
-          accent="sky"
-          subtext="Assigned to field crews"
-        />
-        <MetricCard
-          label="Resolved"
-          value={stats.resolvedIncidents}
-          icon={CheckCircle2}
-          accent="emerald"
-          subtext="Verified complete"
-        />
-        <MetricCard
-          label="Active Clusters"
-          value={stats.activeClusters}
-          icon={Layers}
-          accent="teal"
-          subtext="Deduplicated hotspots"
-        />
-        <MetricCard
-          label="Fleet Ready"
-          value={stats.availableVehicles}
-          icon={Truck}
-          accent="teal"
-          subtext="Available at depot"
-        />
+    <div className="space-y-5" data-testid="overview-tab">
+      {/* Unified KPI Strip */}
+      <div className="grid grid-cols-2 divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 bg-white sm:grid-cols-3 sm:divide-x lg:grid-cols-6 lg:divide-y-0">
+        {kpis.map((item) => (
+          <div key={item.label} className="px-4 py-3.5">
+            <p className="text-[11px] font-medium text-zinc-500">{item.label}</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 tabular-nums leading-none">
+              {item.value}
+            </p>
+          </div>
+        ))}
       </div>
 
-      {/* Live Recharts Analytics Row */}
+      {/* Charts */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartContainer
-          title="Active Hotspot Priority by Category"
-          subtitle="Average explainable 0–100 priority score across active H3 clusters"
-          badge="Live State"
-          heightClass="h-60"
+          title="Priority by Category"
+          heightClass="h-52"
           empty={categoryChartData.length === 0}
         >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={categoryChartData}
-              margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+              margin={{ top: 8, right: 12, left: -18, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
               <XAxis
                 dataKey="category"
-                tick={{ fontSize: 11, fill: '#475569' }}
-                axisLine={{ stroke: '#cbd5e1' }}
+                tick={{ fontSize: 11, fill: '#52525b' }}
+                axisLine={{ stroke: '#d4d4d8' }}
                 tickLine={false}
               />
               <YAxis
                 domain={[0, 100]}
-                tick={{ fontSize: 11, fill: '#475569' }}
+                tick={{ fontSize: 11, fill: '#71717a' }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0b1628',
-                  borderColor: '#1e293b',
-                  borderRadius: '8px',
+                  backgroundColor: '#ffffff',
+                  borderColor: '#e4e4e7',
+                  borderRadius: '6px',
                   fontSize: '12px',
-                  color: '#f8fafc',
+                  color: '#18181b',
+                  boxShadow: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
                 }}
                 formatter={(val) => [`${val}/100`, 'Avg Priority']}
               />
-              <Bar dataKey="avgPriority" name="Avg Priority" radius={[4, 4, 0, 0]} maxBarSize={38}>
+              <Bar dataKey="avgPriority" name="Avg Priority" radius={[3, 3, 0, 0]} maxBarSize={36}>
                 {categoryChartData.map((row) => (
                   <Cell
                     key={row.key}
-                    fill={CATEGORY_COLORS[row.key] ?? '#0d9488'}
+                    fill={CATEGORY_COLORS[row.key] ?? '#0f766e'}
                   />
                 ))}
               </Bar>
@@ -243,189 +239,206 @@ export function OverviewTab({
         </ChartContainer>
 
         <ChartContainer
-          title="Urban vs. Rural Resolution Pipeline"
-          subtitle="Ticket distribution across UP urban wards and gram panchayats"
-          badge="Live State"
-          heightClass="h-60"
+          title="Urban vs. Rural Pipeline"
+          heightClass="h-52"
           empty={incidents.length === 0}
         >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={areaPipelineData}
-              margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+              margin={{ top: 8, right: 12, left: -18, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
               <XAxis
                 dataKey="area"
-                tick={{ fontSize: 11, fill: '#475569' }}
-                axisLine={{ stroke: '#cbd5e1' }}
+                tick={{ fontSize: 11, fill: '#52525b' }}
+                axisLine={{ stroke: '#d4d4d8' }}
                 tickLine={false}
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 11, fill: '#475569' }}
+                tick={{ fontSize: 11, fill: '#71717a' }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0b1628',
-                  borderColor: '#1e293b',
-                  borderRadius: '8px',
+                  backgroundColor: '#ffffff',
+                  borderColor: '#e4e4e7',
+                  borderRadius: '6px',
                   fontSize: '12px',
-                  color: '#f8fafc',
+                  color: '#18181b',
+                  boxShadow: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
                 }}
               />
-              <Legend wrapperStyle={{ fontSize: '11px' }} />
-              <Bar dataKey="Open" stackId="a" fill="#d97706" radius={[0, 0, 0, 0]} maxBarSize={56} />
-              <Bar dataKey="Dispatched" stackId="a" fill="#0284c7" maxBarSize={56} />
-              <Bar dataKey="Resolved" stackId="a" fill="#0d9488" radius={[4, 4, 0, 0]} maxBarSize={56} />
+              <Legend wrapperStyle={{ fontSize: '11px', color: '#52525b' }} />
+              <Bar dataKey="Open" stackId="a" fill="#d97706" maxBarSize={52} />
+              <Bar dataKey="Dispatched" stackId="a" fill="#0284c7" maxBarSize={52} />
+              <Bar dataKey="Resolved" stackId="a" fill="#0f766e" radius={[3, 3, 0, 0]} maxBarSize={52} />
             </BarChart>
           </ResponsiveContainer>
         </ChartContainer>
       </div>
 
       {/* Priority Clusters + Recent Activity */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section
           aria-labelledby="priority-clusters-heading"
-          className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-2"
+          className="overflow-hidden rounded-lg border border-zinc-200 bg-white lg:col-span-2"
         >
-          <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3">
             <h2
               id="priority-clusters-heading"
-              className="flex items-center gap-2 text-base font-bold text-slate-900"
+              className="text-sm font-semibold text-zinc-900"
             >
-              <ShieldAlert className="h-4 w-4 text-teal-700" aria-hidden="true" />
-              Explainable Priority Clusters (H3 Res-8)
+              Priority Clusters
             </h2>
-            <span className="text-xs font-semibold text-slate-500">
+            <span className="text-xs text-zinc-500 tabular-nums">
               {activeClusters.length} active
             </span>
           </div>
 
           {activeClusters.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              All active clusters in this view are resolved.
+            <div className="px-4 py-8 text-center text-sm text-zinc-500">
+              All clusters resolved.
             </div>
           ) : (
-            <div className="space-y-3">
-              {activeClusters.slice(0, 8).map((cluster) => {
-                const countLabel =
-                  cluster.corroborationCount === 1
-                    ? '1 report'
-                    : `${cluster.corroborationCount} reports`;
-                const zoneName = cluster.priorityBreakdown.nearestSensitiveZone?.name;
-                return (
-                  <article
-                    key={cluster.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums">
-                          {cluster.priorityScore.toFixed(0)}/100
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {formatCategoryLabel(cluster.category)}
-                        </span>
-                        <StatusBadge label={`${cluster.cityCode} · ${countLabel}`} tone="neutral" />
-                        <StatusBadge
-                          label={cluster.status}
-                          tone={cluster.status === 'dispatched' ? 'sky' : 'amber'}
-                          capitalize
-                          dot
-                        />
-                      </div>
-                      <span
-                        title={`H3 Cell ${cluster.h3Index}`}
-                        className="rounded bg-white px-2 py-0.5 font-mono text-[10px] text-slate-500 border border-slate-200"
-                      >
-                        {cluster.h3Index.slice(0, 9)}…
-                      </span>
-                    </div>
+            <>
+              <ul className="divide-y divide-zinc-100">
+                {visibleClusters.map((cluster) => {
+                  const countLabel =
+                    cluster.corroborationCount === 1
+                      ? '1 report'
+                      : `${cluster.corroborationCount} reports`;
+                  const zone = cluster.priorityBreakdown.nearestSensitiveZone;
+                  const expanded = expandedClusterIds.includes(cluster.id);
+                  const inlineBreakdown = cluster.priorityBreakdown.factors
+                    .map((f) => `${shortFactorLabel(f.key, f.label)} ${f.points}`)
+                    .join(' · ');
 
-                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {cluster.priorityBreakdown.factors.map((factor) => (
-                        <div
-                          key={factor.key}
-                          className="rounded-lg border border-slate-200 bg-white p-2"
-                          title={factor.explanation}
-                        >
-                          <div className="flex items-center justify-between text-[11px] text-slate-600">
-                            <span className="truncate">{factor.label}</span>
-                            <span className="font-bold text-slate-900 tabular-nums">
-                              {factor.points}/{factor.maxPoints}
-                            </span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className={`h-full rounded-full ${
-                                factor.points / Math.max(1, factor.maxPoints) >= 0.75
-                                  ? 'bg-amber-500'
-                                  : 'bg-teal-600'
-                              }`}
-                              style={{
-                                width: `${Math.min(
-                                  100,
-                                  (factor.points / Math.max(1, factor.maxPoints)) * 100
-                                )}%`,
-                              }}
-                            />
-                          </div>
+                  return (
+                    <li key={cluster.id} className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                          <span className="inline-flex h-6 w-8 shrink-0 items-center justify-center rounded bg-zinc-100 font-mono text-xs font-semibold text-zinc-900 tabular-nums">
+                            {cluster.priorityScore.toFixed(0)}
+                          </span>
+                          <span className="text-xs font-semibold text-zinc-900">
+                            {formatCategoryLabel(cluster.category)}
+                          </span>
+                          <span className="text-xs text-zinc-500">
+                            {cluster.cityCode} · {countLabel}
+                          </span>
+                          <StatusBadge
+                            label={cluster.status}
+                            tone={cluster.status === 'dispatched' ? 'sky' : 'amber'}
+                            capitalize
+                          />
                         </div>
-                      ))}
-                    </div>
 
-                    {zoneName && (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
-                        <AlertTriangle
-                          className="h-3.5 w-3.5 text-amber-600 shrink-0"
-                          aria-hidden="true"
-                        />
-                        Nearest sensitive zone: {zoneName} (
-                        {Math.round(
-                          cluster.priorityBreakdown.nearestSensitiveZone?.distanceMeters ?? 0
+                        <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+                          <span className="hidden font-mono tabular-nums sm:inline">
+                            {zone ? `${Math.round(zone.distanceMeters)}m` : '—'}
+                          </span>
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() => toggleClusterDetails(cluster.id)}
+                            className="font-medium text-zinc-600 hover:text-zinc-900 underline-offset-2 hover:underline"
+                          >
+                            {expanded ? 'Hide' : 'Details'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 pl-[42px] text-[11px] text-zinc-500">
+                        <span className="font-mono tabular-nums">{inlineBreakdown}</span>
+                        {zone && (
+                          <span className="truncate max-w-[260px]">
+                            {zone.name} ({Math.round(zone.distanceMeters)}m)
+                          </span>
                         )}
-                        m)
-                      </p>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+                      </div>
+
+                      {expanded && (
+                        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-3 pl-[42px] sm:grid-cols-4">
+                          {cluster.priorityBreakdown.factors.map((factor) => (
+                            <div key={factor.key} title={factor.explanation}>
+                              <div className="flex items-center justify-between text-[11px] text-zinc-600">
+                                <span className="truncate">{factor.label}</span>
+                                <span className="font-medium text-zinc-900 tabular-nums">
+                                  {factor.points}/{factor.maxPoints}
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-100">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    factor.points / Math.max(1, factor.maxPoints) >= 0.75
+                                      ? 'bg-amber-600'
+                                      : 'bg-teal-700'
+                                  }`}
+                                  style={{
+                                    width: `${Math.min(
+                                      100,
+                                      (factor.points / Math.max(1, factor.maxPoints)) * 100
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {activeClusters.length > 10 && (
+                <div className="border-t border-zinc-100 px-4 py-2.5 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllClusters((prev) => !prev)}
+                    className="text-xs font-medium text-zinc-700 hover:text-zinc-900"
+                  >
+                    {showAllClusters
+                      ? 'Show fewer'
+                      : `Show all (${activeClusters.length})`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
 
-        {/* Human-Readable Recent Activity */}
+        {/* Recent Activity */}
         <section
           aria-labelledby="recent-activity-heading"
-          className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs"
+          className="overflow-hidden rounded-lg border border-zinc-200 bg-white"
         >
-          <h2
-            id="recent-activity-heading"
-            className="mb-4 flex items-center gap-2 text-base font-bold text-slate-900"
-          >
-            <Activity className="h-4 w-4 text-teal-700" aria-hidden="true" />
-            Recent Activity
-          </h2>
-          <ol className="space-y-2.5">
+          <div className="border-b border-zinc-100 px-4 py-3">
+            <h2
+              id="recent-activity-heading"
+              className="text-sm font-semibold text-zinc-900"
+            >
+              Recent Activity
+            </h2>
+          </div>
+          <ol className="divide-y divide-zinc-100">
             {auditLogs.slice(0, 10).map((log) => {
               const formatted = formatAuditEntry(log);
               return (
-                <li
-                  key={log.id}
-                  className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-900">{formatted.title}</span>
-                    <StatusBadge label={log.actorRole} tone="slate" capitalize />
+                <li key={log.id} className="px-4 py-2.5 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium text-zinc-900">{formatted.title}</span>
+                    <span className="text-[11px] text-zinc-400 capitalize shrink-0">
+                      {log.actorRole}
+                    </span>
                   </div>
                   {formatted.detail && (
-                    <p className="mt-1 text-[11px] text-slate-700">{formatted.detail}</p>
+                    <p className="mt-0.5 text-[11px] text-zinc-600">{formatted.detail}</p>
                   )}
-                  <p className="mt-0.5 text-[10px] text-slate-400">
+                  <p className="mt-0.5 text-[10px] text-zinc-400 tabular-nums">
                     {new Date(log.createdAt).toLocaleString()}
                   </p>
                 </li>
