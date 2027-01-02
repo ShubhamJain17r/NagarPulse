@@ -57,7 +57,6 @@ export function DashboardClient() {
   const activeFetchAbortRef = useRef<AbortController | null>(null);
   const lastStateFetchAtRef = useRef<number>(0);
   const inFlightCityRef = useRef<CityCode | 'ALL' | null>(null);
-  const sessionCheckedRef = useRef<boolean>(false);
 
   useEffect(() => {
     cityCodeRef.current = cityCode;
@@ -67,10 +66,8 @@ export function DashboardClient() {
     syncModeRef.current = syncMode;
   }, [syncMode]);
 
-  // Check operator session once on mount with 6s timeout
+  // Check operator session on mount with 6s timeout (StrictMode-safe cleanup/retry)
   useEffect(() => {
-    if (sessionCheckedRef.current) return;
-    sessionCheckedRef.current = true;
     let cancelled = false;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 6000);
