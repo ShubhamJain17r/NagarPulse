@@ -111,16 +111,12 @@ export function WardPinPicker({
             strokeLinecap="round"
             opacity="0.75"
           />
-          <text
-            x="16"
-            y="24"
-            fill="#475569"
-            fontSize="11"
-            fontWeight="600"
-          >
-            {lang === 'hi' ? cityCenter.nameHi : cityCenter.name} — Uttar Pradesh
-          </text>
         </svg>
+
+        {/* City label chip positioned cleanly above pin clamp zone */}
+        <div className="pointer-events-none absolute left-2.5 top-2 z-20 rounded-md border border-slate-200/90 bg-white/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 shadow-2xs">
+          {lang === 'hi' ? cityCenter.nameHi : cityCenter.name} — Uttar Pradesh
+        </div>
 
         {/* Active custom/selected crosshair marker */}
         <div

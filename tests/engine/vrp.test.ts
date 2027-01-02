@@ -9,6 +9,7 @@ import {
   getRoutePolyline,
   matchVehicleForCluster,
   selectBestVehicleForCluster,
+  simulateWhatIfDispatch,
   solveDispatch,
   solveDispatchAsync,
   type CivicCategory,
@@ -867,5 +868,66 @@ describe('VRP Engine — Gate 2 Coverage, Capacity Fragmentation & Negative-TTL 
     expect(recovered.isApproximate).toBe(false);
     expect(recovered.distanceMatrixKm[0][1]).toBeCloseTo(3.6, 4);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('simulates What-If monsoon surge, vehicle outages, and extra rapid vans cleanly', () => {
+    const vehicles: VehicleSpec[] = [
+      {
+        id: 'v1',
+        code: 'UP32-101',
+        name: 'Road Alpha',
+        cityCode: 'LKO',
+        vehicleType: 'road_crew',
+        capabilities: ['pothole'],
+        capacityUnits: 4,
+        depotLat: 26.84,
+        depotLng: 80.94,
+        status: 'available',
+      },
+    ];
+    const clusters: ClusterResult[] = [
+      makeCluster({
+        id: 'c1',
+        category: 'pothole',
+        centerLat: 26.88,
+        centerLng: 81.02,
+        corroborationCount: 2,
+        priorityScore: 70,
+        oldestCreatedAtMs: BASE_TIME_MS,
+      }),
+      makeCluster({
+        id: 'c2',
+        category: 'pothole',
+        centerLat: 26.81,
+        centerLng: 80.89,
+        corroborationCount: 2,
+        priorityScore: 60,
+        oldestCreatedAtMs: BASE_TIME_MS + 60_000,
+      }),
+    ];
+
+    // Outage with 0 extra vans -> unassigned hotspots increase
+    const outage = simulateWhatIfDispatch(
+      clusters,
+      vehicles,
+      { demandMultiplier: 1.5, disabledVehicleIds: ['v1'], extraRapidVans: 0 },
+      undefined,
+      { cityCode: 'LKO' }
+    );
+    expect(outage.baseline.servedClusters).toBe(2);
+    expect(outage.simulated.servedClusters).toBe(0);
+    expect(outage.simulated.unassignedClusters).toBe(2);
+
+    // Outage + 1 rapid van -> restores full coverage
+    const recovered = simulateWhatIfDispatch(
+      clusters,
+      vehicles,
+      { demandMultiplier: 1.0, disabledVehicleIds: ['v1'], extraRapidVans: 1 },
+      undefined,
+      { cityCode: 'LKO' }
+    );
+    expect(recovered.simulated.servedClusters).toBe(2);
+    expect(recovered.simulated.unassignedClusters).toBe(0);
+    expect(recovered.vehicleLoads.some((v) => v.vehicleCode.startsWith('TEMP-RRV'))).toBe(true);
   });
 });

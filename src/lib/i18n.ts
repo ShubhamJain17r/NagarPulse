@@ -65,6 +65,7 @@ export interface CitizenDictionary {
   clearDescription: string;
   photoLabel: string;
   photoHint: string;
+  photoChooseButton: string;
   photoTooLarge: string;
   photoInvalidType: string;
   photoRemove: string;
@@ -169,6 +170,7 @@ const HI_DICT: CitizenDictionary = {
   clearDescription: 'मिटाएँ',
   photoLabel: 'फ़ोटो जोड़ें (वैकल्पिक, अधिकतम 2 MB)',
   photoHint: 'केवल JPG, PNG या WebP फ़ोटो स्वीकार हैं',
+  photoChooseButton: 'फ़ोटो चुनें या यहाँ टैप करें',
   photoTooLarge: 'फ़ोटो 2 MB से बड़ी है। कृपया छोटी फ़ोटो चुनें।',
   photoInvalidType: 'केवल JPG, PNG या WebP फ़ोटो ही अपलोड करें।',
   photoRemove: 'फ़ोटो हटाएँ',
@@ -326,6 +328,7 @@ const EN_DICT: CitizenDictionary = {
   clearDescription: 'Clear',
   photoLabel: 'Attach Photo (optional, max 2 MB)',
   photoHint: 'Accepted formats: JPG, PNG, or WebP',
+  photoChooseButton: 'Choose Photo or Tap Here',
   photoTooLarge: 'Photo exceeds 2 MB. Please choose a smaller image.',
   photoInvalidType: 'Please upload a valid JPG, PNG, or WebP image.',
   photoRemove: 'Remove photo',

@@ -20,6 +20,7 @@ export {
 export { computePriorityScore } from './spatial/scoring';
 
 export {
+  PUBLIC_OSRM_BASE_URL,
   UP_ROAD_CIRCUITY_FACTOR,
   DEFAULT_URBAN_SPEED_KMH,
   DEFAULT_OSRM_TIMEOUT_MS,
@@ -56,17 +57,22 @@ export {
   filterAssignableClusters,
   solveDispatch,
   solveDispatchAsync,
+  simulateWhatIfDispatch,
 } from './vrp/solver';
 export type {
   DispatchDistanceMatrixInput,
   SolveDispatchOptions,
   SolveDispatchAsyncOptions,
+  WhatIfScenarioInput,
+  WhatIfVehicleLoadSummary,
+  WhatIfSimulationResult,
 } from './vrp/solver';
 
 export {
   SERVICE_DURATION_SEC,
   computeSimulationSnapshot,
 } from './simulation/fleet';
+export type { SimulationSnapshotOptions } from './simulation/fleet';
 
 export {
   CivicCategorySchema,

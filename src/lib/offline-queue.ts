@@ -255,34 +255,55 @@ export async function sendIncidentPayload(
   }
 }
 
-export async function retryQueuedDraft(draft: OfflineDraft): Promise<DraftSendOutcome> {
-  const retryingDraft: OfflineDraft = { ...draft, status: 'retrying' };
-  await saveQueuedDraft(retryingDraft);
+const inFlightDraftRetries = new Map<string, Promise<DraftSendOutcome>>();
 
-  const result = await sendIncidentPayload(draft.payload);
-  if (result.ok) {
-    await removeQueuedDraft(draft.id);
-    return { kind: 'sent', response: result.data };
+export async function retryQueuedDraft(draft: OfflineDraft): Promise<DraftSendOutcome> {
+  const existingPromise = inFlightDraftRetries.get(draft.id);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  if (result.retryable) {
-    const pendingDraft: OfflineDraft = {
+  const run = (async (): Promise<DraftSendOutcome> => {
+    const latest = (await listQueuedDrafts()).find((d) => d.id === draft.id);
+    if (draft.status !== 'needs_edit' && latest?.status === 'needs_edit') {
+      return { kind: 'needs_edit', draft: latest };
+    }
+
+    const retryingDraft: OfflineDraft = { ...draft, status: 'retrying' };
+    await saveQueuedDraft(retryingDraft);
+
+    const result = await sendIncidentPayload(draft.payload);
+    if (result.ok) {
+      await removeQueuedDraft(draft.id);
+      return { kind: 'sent', response: result.data };
+    }
+
+    if (result.retryable) {
+      const pendingDraft: OfflineDraft = {
+        ...draft,
+        status: 'pending',
+        lastError: result.error,
+      };
+      await saveQueuedDraft(pendingDraft);
+      return { kind: 'queued_retry', draft: pendingDraft };
+    }
+
+    // 400 / 413 / 422 validation errors stop auto-retrying and require user edit
+    const needsEditDraft: OfflineDraft = {
       ...draft,
-      status: 'pending',
+      status: 'needs_edit',
       lastError: result.error,
     };
-    await saveQueuedDraft(pendingDraft);
-    return { kind: 'queued_retry', draft: pendingDraft };
-  }
+    await saveQueuedDraft(needsEditDraft);
+    return { kind: 'needs_edit', draft: needsEditDraft };
+  })();
 
-  // 400 / 413 / 422 validation errors stop auto-retrying and require user edit
-  const needsEditDraft: OfflineDraft = {
-    ...draft,
-    status: 'needs_edit',
-    lastError: result.error,
-  };
-  await saveQueuedDraft(needsEditDraft);
-  return { kind: 'needs_edit', draft: needsEditDraft };
+  inFlightDraftRetries.set(draft.id, run);
+  try {
+    return await run;
+  } finally {
+    inFlightDraftRetries.delete(draft.id);
+  }
 }
 
 export async function flushPendingDrafts(): Promise<{

@@ -8,6 +8,8 @@ import {
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   Route,
   Truck,
@@ -27,7 +29,7 @@ const MapPanel = dynamic(() => import('./MapPanel'), {
   loading: () => (
     <div
       data-testid="map-canvas-container"
-      className="flex h-[440px] w-full items-center justify-center rounded-2xl border border-slate-300 bg-slate-900 text-sm text-slate-300"
+      className="flex h-[480px] w-full items-center justify-center rounded-2xl border border-slate-300 bg-slate-900 text-sm text-slate-300"
     >
       Loading Uttar Pradesh GIS Map...
     </div>
@@ -47,15 +49,15 @@ const TABS: Array<{ id: DashboardTabId; label: string }> = [
 function TabIcon({ id }: { id: DashboardTabId }) {
   switch (id) {
     case 'overview':
-      return <LayoutDashboard className="h-4 w-4" aria-hidden="true" />;
+      return <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case 'reports':
-      return <FileText className="h-4 w-4" aria-hidden="true" />;
+      return <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case 'map':
-      return <MapIcon className="h-4 w-4" aria-hidden="true" />;
+      return <MapIcon className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case 'vehicles':
-      return <Truck className="h-4 w-4" aria-hidden="true" />;
+      return <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case 'optimization':
-      return <Route className="h-4 w-4" aria-hidden="true" />;
+      return <Route className="h-4 w-4 shrink-0" aria-hidden="true" />;
   }
 }
 
@@ -64,22 +66,33 @@ export function DashboardClient() {
   const [operator, setOperator] = useState<OperatorUser | null>(null);
   const [cityCode, setCityCode] = useState<CityCode | 'ALL'>('LKO');
   const [activeTab, setActiveTab] = useState<DashboardTabId>('overview');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [state, setState] = useState<MunicipalStateDto | null>(null);
   const [loadingState, setLoadingState] = useState(false);
-  const [sseConnected, setSseConnected] = useState(false);
-  const [simTickMs, setSimTickMs] = useState<number>(0);
+  const [syncMode, setSyncMode] = useState<'live' | 'polling' | 'connecting'>('connecting');
+
+  // Replayable live fleet simulation state
+  const [simTickMs, setSimTickMs] = useState<number>(() => Date.now());
+  const [simLoop, setSimLoop] = useState<boolean>(true);
+  const [simSpeed, setSimSpeed] = useState<1 | 5 | 10>(5);
+  const [simReplayEpochMs, setSimReplayEpochMs] = useState<number | null>(null);
 
   const cityCodeRef = useRef<CityCode | 'ALL'>(cityCode);
   const requestSeqRef = useRef<number>(0);
   const activeFetchAbortRef = useRef<AbortController | null>(null);
+  const lastStateFetchAtRef = useRef<number>(0);
+  const inFlightCityRef = useRef<CityCode | 'ALL' | null>(null);
+  const sessionCheckedRef = useRef<boolean>(false);
 
   useEffect(() => {
     cityCodeRef.current = cityCode;
   }, [cityCode]);
 
-  // Check operator session on mount with a 6s abort timeout so navigation from /report never stalls
+  // Check operator session once on mount with 6s timeout
   useEffect(() => {
+    if (sessionCheckedRef.current) return;
+    sessionCheckedRef.current = true;
     let cancelled = false;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 6000);
@@ -113,16 +126,28 @@ export function DashboardClient() {
   }, []);
 
   const fetchState = useCallback(
-    async (targetCity?: CityCode | 'ALL', showSpinner = true) => {
+    async (
+      targetCity?: CityCode | 'ALL',
+      options: { showSpinner?: boolean; force?: boolean } = {}
+    ) => {
       const requestedCity = targetCity ?? cityCodeRef.current;
+      const { showSpinner = true, force = true } = options;
+
+      // Deduplicate identical in-flight requests or immediate post-mutation SSE echoes
+      if (!force && inFlightCityRef.current === requestedCity) return;
+      if (!force && Date.now() - lastStateFetchAtRef.current < 1500) return;
+
       const seq = ++requestSeqRef.current;
+      inFlightCityRef.current = requestedCity;
 
       activeFetchAbortRef.current?.abort();
       const controller = new AbortController();
       activeFetchAbortRef.current = controller;
 
       if (showSpinner) {
-        setLoadingState(true);
+        queueMicrotask(() => {
+          if (seq === requestSeqRef.current) setLoadingState(true);
+        });
       }
       try {
         const res = await fetch(
@@ -138,11 +163,15 @@ export function DashboardClient() {
         if (res.ok) {
           const data = (await res.json()) as MunicipalStateDto;
           if (seq !== requestSeqRef.current) return;
+          lastStateFetchAtRef.current = Date.now();
           setState(data);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
       } finally {
+        if (inFlightCityRef.current === requestedCity) {
+          inFlightCityRef.current = null;
+        }
         if (seq === requestSeqRef.current) {
           setLoadingState(false);
         }
@@ -156,6 +185,7 @@ export function DashboardClient() {
     if (!operator) return;
     const requestedCity = cityCode;
     const seq = ++requestSeqRef.current;
+    inFlightCityRef.current = requestedCity;
     activeFetchAbortRef.current?.abort();
     const controller = new AbortController();
     activeFetchAbortRef.current = controller;
@@ -174,11 +204,15 @@ export function DashboardClient() {
         if (res.ok) {
           const data = (await res.json()) as MunicipalStateDto;
           if (seq !== requestSeqRef.current) return;
+          lastStateFetchAtRef.current = Date.now();
           setState(data);
         }
       })
       .catch(() => undefined)
       .finally(() => {
+        if (inFlightCityRef.current === requestedCity) {
+          inFlightCityRef.current = null;
+        }
         if (seq === requestSeqRef.current) {
           setLoadingState(false);
         }
@@ -189,33 +223,64 @@ export function DashboardClient() {
     };
   }, [operator, cityCode]);
 
-  // Live SSE subscription when authenticated (independent of cityCode to avoid reconnect churn)
+  // Resilient SSE subscription with clean server rotation + silent polling fallback
   useEffect(() => {
     if (!operator) return;
-    const eventSource = new EventSource('/api/stream');
+    let disposed = false;
+    let eventSource: EventSource | null = null;
+    let reconnectTimer: number | undefined;
 
     const handleRefreshEvent = () => {
-      void fetchState(cityCodeRef.current);
+      void fetchState(cityCodeRef.current, { showSpinner: false, force: false });
     };
 
-    eventSource.addEventListener('connected', () => {
-      setSseConnected(true);
-    });
-    eventSource.addEventListener('heartbeat', () => {
-      setSseConnected(true);
-    });
-    eventSource.addEventListener('incident_created', handleRefreshEvent);
-    eventSource.addEventListener('incident_verified', handleRefreshEvent);
-    eventSource.addEventListener('incident_resolved', handleRefreshEvent);
-    eventSource.addEventListener('dispatch_optimized', handleRefreshEvent);
-    eventSource.addEventListener('dispatch_reset', handleRefreshEvent);
-    eventSource.onerror = () => {
-      setSseConnected(false);
+    const connectSse = () => {
+      if (disposed) return;
+      eventSource?.close();
+      eventSource = new EventSource('/api/stream');
+
+      eventSource.addEventListener('connected', () => {
+        if (!disposed) setSyncMode('live');
+      });
+      eventSource.addEventListener('heartbeat', () => {
+        if (!disposed) setSyncMode('live');
+      });
+      eventSource.addEventListener('rotate', () => {
+        // Server gracefully rotated stream before HTTP/2 timeout — reconnect quietly
+        eventSource?.close();
+        if (!disposed) {
+          reconnectTimer = window.setTimeout(connectSse, 800);
+        }
+      });
+      eventSource.addEventListener('incident_created', handleRefreshEvent);
+      eventSource.addEventListener('incident_verified', handleRefreshEvent);
+      eventSource.addEventListener('incident_resolved', handleRefreshEvent);
+      eventSource.addEventListener('dispatch_optimized', handleRefreshEvent);
+      eventSource.addEventListener('dispatch_reset', handleRefreshEvent);
+      eventSource.onerror = () => {
+        if (!disposed) setSyncMode('polling');
+      };
     };
+
+    connectSse();
+
+    // Gentle background poll only while SSE is in polling fallback
+    const fallbackPollTimer = window.setInterval(() => {
+      if (disposed) return;
+      setSyncMode((curr) => {
+        if (curr === 'polling') {
+          void fetchState(cityCodeRef.current, { showSpinner: false, force: false });
+        }
+        return curr;
+      });
+    }, 15_000);
 
     return () => {
-      eventSource.close();
-      setSseConnected(false);
+      disposed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      window.clearInterval(fallbackPollTimer);
+      eventSource?.close();
+      setSyncMode('connecting');
     };
   }, [operator, fetchState]);
 
@@ -231,10 +296,16 @@ export function DashboardClient() {
   const simulationFrame: SimulationFrame | null = useMemo(() => {
     const dispatch = state?.latestDispatch;
     if (!dispatch) return null;
-    const startMs = new Date(dispatch.simulationStartedAt).getTime();
-    const effectiveNowMs = simTickMs > 0 ? simTickMs : startMs;
-    return computeSimulationSnapshot(dispatch.routes, startMs, effectiveNowMs);
-  }, [state?.latestDispatch, simTickMs]);
+    const startMs =
+      simReplayEpochMs ?? new Date(dispatch.simulationStartedAt).getTime();
+    return computeSimulationSnapshot(
+      dispatch.routes,
+      startMs,
+      simTickMs,
+      undefined,
+      { loop: simLoop, speedMultiplier: simSpeed }
+    );
+  }, [state?.latestDispatch, simReplayEpochMs, simTickMs, simLoop, simSpeed]);
 
   const handleLogout = () => {
     activeFetchAbortRef.current?.abort();
@@ -269,100 +340,55 @@ export function DashboardClient() {
     );
   }
 
+  const activeTabLabel = TABS.find((t) => t.id === activeTab)?.label ?? 'Overview';
+
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900">
-      {/* Top Municipal Command Header */}
-      <header className="border-b border-slate-800 bg-slate-950 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-sm font-black text-slate-950">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f3f6f9] text-slate-900">
+      {/* Unified Responsive Navigation Shell: Left Dark-Navy Sidebar on lg+, Horizontal Bar on < lg */}
+      <aside
+        className={`bg-[#0b1628] text-slate-200 shrink-0 flex flex-col border-b border-slate-800 lg:border-b-0 lg:border-r lg:sticky lg:top-0 lg:h-screen transition-[width] duration-200 ${
+          sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-[244px]'
+        }`}
+      >
+        {/* Brand Row */}
+        <div
+          className={`flex h-16 items-center border-b border-white/10 px-4 ${
+            sidebarCollapsed ? 'lg:justify-center lg:px-2' : 'justify-between'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-sm font-black text-slate-950 shadow-sm">
               NP
             </span>
-            <div>
-              <h1 className="text-base font-extrabold tracking-tight sm:text-lg">
-                NagarPulse UP — Municipal Command
-              </h1>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
-                <span
-                  data-testid="demo-data-badge"
-                  className="rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 font-bold text-amber-300"
-                >
-                  DEMO DATA
-                </span>
-                <span
-                  data-testid="simulated-fleet-badge"
-                  className="rounded-full border border-cyan-400/50 bg-cyan-500/15 px-2 py-0.5 font-bold text-cyan-200"
-                >
-                  SIMULATED FLEET
-                </span>
-                <span
-                  data-testid="sse-status-indicator"
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
-                    sseConnected
-                      ? 'bg-emerald-900/70 text-emerald-200'
-                      : 'bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  <Radio className="h-3 w-3" aria-hidden="true" />
-                  {sseConnected ? 'SSE Live' : 'SSE Connecting'}
-                </span>
-              </div>
+            <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+              <p className="truncate text-sm font-extrabold tracking-tight text-white">
+                NagarPulse UP
+              </p>
+              <p className="truncate text-[10px] font-medium text-teal-300">
+                Municipal Command
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div>
-              <label htmlFor="dashboard-city-filter" className="sr-only">
-                Filter by city
-              </label>
-              <select
-                id="dashboard-city-filter"
-                data-testid="city-filter-select"
-                value={cityCode}
-                onChange={(e) => {
-                  setLoadingState(true);
-                  setCityCode(e.target.value as CityCode | 'ALL');
-                }}
-                className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
-              >
-                <option value="LKO">Lucknow (LKO)</option>
-                <option value="VNS">Varanasi (VNS)</option>
-                <option value="KNU">Kanpur (KNU)</option>
-                <option value="ALL">All UP Cities</option>
-              </select>
-            </div>
-
-            <span
-              data-testid="operator-role-badge"
-              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200"
-            >
-              {operator.username} ({operator.role})
-            </span>
-
-            <Link
-              href="/report"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-amber-400/50 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20"
-            >
-              Citizen PWA (/report)
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              data-testid="logout-btn"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              Sign Out
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden lg:inline-flex rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        {/* Accessible 5-Tab Bar */}
-        <nav aria-label="Dashboard sections" className="mx-auto max-w-7xl px-4">
+        {/* Single Accessible Tab List (vertical on lg+, horizontal scroll on < lg -> zero duplicate testids!) */}
+        <nav aria-label="Dashboard sections" className="lg:flex-1 lg:overflow-y-auto px-3 py-2 lg:py-4">
           <div
             role="tablist"
-            className="flex gap-1 overflow-x-auto pb-2"
+            className="flex flex-row gap-1 overflow-x-auto lg:flex-col lg:overflow-x-visible"
           >
             {TABS.map((tab) => {
               const selected = activeTab === tab.id;
@@ -375,108 +401,222 @@ export function DashboardClient() {
                   aria-selected={selected}
                   aria-controls={`panel-${tab.id}`}
                   data-testid={`dashboard-tab-${tab.id}`}
+                  title={sidebarCollapsed ? tab.label : undefined}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+                  } ${
                     selected
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      ? 'bg-teal-500/20 text-white'
+                      : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                   }`}
                 >
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      className="hidden lg:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-teal-400"
+                    />
+                  )}
                   <TabIcon id={tab.id} />
-                  {tab.label}
+                  <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}
           </div>
         </nav>
-      </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        {!state ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600">
-            {loadingState ? 'Loading municipal state...' : 'Initializing dashboard...'}
+        {/* Bottom Sidebar Portal Link (Desktop) */}
+        <div
+          className={`hidden lg:flex flex-col gap-2 border-t border-white/10 p-3 ${
+            sidebarCollapsed ? 'items-center' : ''
+          }`}
+        >
+          <Link
+            href="/report"
+            className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 ${
+              sidebarCollapsed ? 'w-10 px-0' : 'w-full'
+            }`}
+            title="Citizen PWA (/report)"
+          >
+            <span className={sidebarCollapsed ? 'text-[10px]' : ''}>
+              {sidebarCollapsed ? 'PWA' : 'Citizen PWA (/report)'}
+            </span>
+          </Link>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Compact Top Command Bar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm px-4 py-2.5 sm:px-6">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
+                {activeTabLabel}
+              </h1>
+              <span
+                data-testid="demo-data-badge"
+                className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900"
+              >
+                DEMO DATA
+              </span>
+              <span
+                data-testid="simulated-fleet-badge"
+                className="rounded-full border border-cyan-300 bg-cyan-50 px-2 py-0.5 text-[10px] font-bold text-cyan-900"
+              >
+                SIMULATED FLEET
+              </span>
+              <span
+                data-testid="sse-status-indicator"
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  syncMode === 'live'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : syncMode === 'polling'
+                      ? 'border-sky-200 bg-sky-50 text-sky-800'
+                      : 'border-slate-200 bg-slate-100 text-slate-600'
+                }`}
+              >
+                <Radio className="h-3 w-3" aria-hidden="true" />
+                {syncMode === 'live'
+                  ? 'SSE Live'
+                  : syncMode === 'polling'
+                    ? 'Auto-Poll Sync'
+                    : 'SSE Connecting'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="dashboard-city-filter" className="sr-only">
+                Filter by city
+              </label>
+              <select
+                id="dashboard-city-filter"
+                data-testid="city-filter-select"
+                value={cityCode}
+                onChange={(e) => {
+                  setLoadingState(true);
+                  setCityCode(e.target.value as CityCode | 'ALL');
+                }}
+                className="min-h-[38px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-900"
+              >
+                <option value="LKO">Lucknow (LKO)</option>
+                <option value="VNS">Varanasi (VNS)</option>
+                <option value="KNU">Kanpur (KNU)</option>
+                <option value="ALL">All UP Cities</option>
+              </select>
+
+              <span
+                data-testid="operator-role-badge"
+                className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-800"
+              >
+                {operator.username} ({operator.role})
+              </span>
+
+              <Link
+                href="/report"
+                className="lg:hidden inline-flex min-h-[38px] items-center rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900"
+              >
+                /report
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                data-testid="logout-btn"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                Sign Out
+              </button>
+            </div>
           </div>
-        ) : (
-          <div className={loadingState ? 'opacity-70 transition-opacity' : ''}>
-            {loadingState && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"
-              >
-                Updating data for {cityCode === 'ALL' ? 'All UP Cities' : cityCode}...
-              </div>
-            )}
-            {activeTab === 'overview' && (
-              <div
-                id="panel-overview"
-                role="tabpanel"
-                aria-labelledby="tab-overview"
-              >
-                <OverviewTab
-                  stats={state.stats}
-                  clusters={state.clusters}
-                  auditLogs={state.auditLogs}
-                />
-              </div>
-            )}
+        </header>
 
-            {activeTab === 'reports' && (
-              <div
-                id="panel-reports"
-                role="tabpanel"
-                aria-labelledby="tab-reports"
-              >
-                <ReportsTab
-                  incidents={state.incidents}
-                  onRefreshState={() => fetchState(cityCode)}
-                />
-              </div>
-            )}
+        {/* Main Workspace */}
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6">
+          {!state ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600 shadow-xs">
+              {loadingState ? 'Loading municipal state...' : 'Initializing dashboard...'}
+            </div>
+          ) : (
+            <div className={loadingState ? 'opacity-75 transition-opacity' : ''}>
+              {loadingState && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mb-3 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900"
+                >
+                  Updating data for {cityCode === 'ALL' ? 'All UP Cities' : cityCode}...
+                </div>
+              )}
+              {activeTab === 'overview' && (
+                <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+                  <OverviewTab
+                    stats={state.stats}
+                    clusters={state.clusters}
+                    incidents={state.incidents}
+                    auditLogs={state.auditLogs}
+                  />
+                </div>
+              )}
 
-            {activeTab === 'map' && (
-              <div id="panel-map" role="tabpanel" aria-labelledby="tab-map">
-                <MapPanel
-                  cityCode={cityCode}
-                  clusters={state.clusters}
-                  incidents={state.incidents}
-                  dispatch={state.latestDispatch}
-                  simulationFrame={simulationFrame}
-                />
-              </div>
-            )}
+              {activeTab === 'reports' && (
+                <div id="panel-reports" role="tabpanel" aria-labelledby="tab-reports">
+                  <ReportsTab
+                    incidents={state.incidents}
+                    onRefreshState={() => fetchState(cityCode, { showSpinner: false, force: true })}
+                  />
+                </div>
+              )}
 
-            {activeTab === 'vehicles' && (
-              <div
-                id="panel-vehicles"
-                role="tabpanel"
-                aria-labelledby="tab-vehicles"
-              >
-                <VehiclesTab
-                  vehicles={state.vehicles}
-                  simulationFrame={simulationFrame}
-                />
-              </div>
-            )}
+              {activeTab === 'map' && (
+                <div id="panel-map" role="tabpanel" aria-labelledby="tab-map">
+                  <MapPanel
+                    cityCode={cityCode}
+                    clusters={state.clusters}
+                    incidents={state.incidents}
+                    dispatch={state.latestDispatch}
+                    simulationFrame={simulationFrame}
+                  />
+                </div>
+              )}
 
-            {activeTab === 'optimization' && (
-              <div
-                id="panel-optimization"
-                role="tabpanel"
-                aria-labelledby="tab-optimization"
-              >
-                <OptimizationTab
-                  cityCode={cityCode}
-                  operatorRole={operator.role}
-                  dispatch={state.latestDispatch}
-                  onRefreshState={() => fetchState(cityCode)}
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </main>
+              {activeTab === 'vehicles' && (
+                <div id="panel-vehicles" role="tabpanel" aria-labelledby="tab-vehicles">
+                  <VehiclesTab
+                    vehicles={state.vehicles}
+                    simulationFrame={simulationFrame}
+                    simLoop={simLoop}
+                    simSpeed={simSpeed}
+                    onToggleLoop={() => setSimLoop((prev) => !prev)}
+                    onChangeSpeed={(spd) => setSimSpeed(spd)}
+                    onReplay={() => {
+                      const now = Date.now();
+                      setSimReplayEpochMs(now);
+                      setSimTickMs(now);
+                    }}
+                    onFocusMap={() => setActiveTab('map')}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'optimization' && (
+                <div id="panel-optimization" role="tabpanel" aria-labelledby="tab-optimization">
+                  <OptimizationTab
+                    cityCode={cityCode}
+                    operatorRole={operator.role}
+                    dispatch={state.latestDispatch}
+                    vehicles={state.vehicles}
+                    onRefreshState={() => fetchState(cityCode, { showSpinner: false, force: true })}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

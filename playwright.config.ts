@@ -50,7 +50,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `rm -rf .data/pglite-e2e && npm run build && PORT=${E2E_PORT} PGLITE_DATA_DIR=.data/pglite-e2e ALLOW_DEMO_SESSION_SECRET=true npm run start -- -p ${E2E_PORT}`,
+    command: `rm -rf .data/pglite-e2e && NEXT_PUBLIC_FORCE_OFFLINE_MAP=true DATABASE_URL= npm run build && PORT=${E2E_PORT} DATABASE_URL= PGLITE_DATA_DIR=.data/pglite-e2e ALLOW_DEMO_SESSION_SECRET=true OSRM_DISABLE_PUBLIC=true NEXT_PUBLIC_FORCE_OFFLINE_MAP=true npm run start -- -p ${E2E_PORT}`,
     url: `${E2E_BASE_URL}/report`,
     reuseExistingServer: false,
     timeout: 120_000,

@@ -25,10 +25,11 @@ import {
   clusterIncidents,
   computePriorityScore,
   getCellsUnionPolygonLngLat,
-  getDistanceMatrixAndRoutes,
-  solveDispatch,
+  simulateWhatIfDispatch,
+  solveDispatchAsync,
   toH3Res8,
 } from '@/engine';
+import type { WhatIfScenarioInput, WhatIfSimulationResult } from '@/engine';
 import { getSensitiveZonesForCity, UP_LOCATIONS } from '@/data/up-locations';
 import { DbClient, DbExecutor, parseJsonColumn, toCount, toIsoTimestamp } from './client';
 
@@ -101,7 +102,8 @@ export interface IncidentRow {
   human_override_note: string | null;
   image_mime: string | null;
   image_size_bytes: number | null;
-  image_data_url: string | null;
+  image_data_url?: string | null;
+  has_image?: boolean;
   is_demo_data: boolean;
   created_at: unknown;
   updated_at: unknown;
@@ -109,6 +111,17 @@ export interface IncidentRow {
   resolved_by: string | null;
   resolution_note: string | null;
 }
+
+const INCIDENT_SUMMARY_SELECT = `
+  id, reference_code, idempotency_key, is_private, city_code, cluster_id,
+  title, description, category, severity, urgency_score, status,
+  lat, lng, h3_index, area_type, address_label, location_hierarchy_json,
+  reporter_name, reporter_phone, language,
+  classification_source, ai_confidence, ai_reasoning,
+  human_verified, human_override_category, human_override_note,
+  image_mime, image_size_bytes, (image_data_url IS NOT NULL) AS has_image,
+  is_demo_data, created_at, updated_at, resolved_at, resolved_by, resolution_note
+`;
 
 interface ClusterRow {
   id: string;
@@ -371,7 +384,10 @@ export interface PublicStateDto {
 }
 
 function mapIncidentRowToDto(row: IncidentRow): MunicipalIncidentDto {
-  const hasImage = Boolean(row.image_data_url && row.image_data_url.length > 0);
+  const hasImage =
+    typeof row.has_image === 'boolean'
+      ? row.has_image
+      : Boolean(row.image_data_url && row.image_data_url.length > 0);
   return {
     id: row.id,
     referenceCode: row.reference_code,
@@ -621,11 +637,68 @@ export async function recomputeCityClustersInTx(
   const activeClusterIds = new Set<string>();
   const clusterDtos: ClusterDto[] = [];
 
-  for (const cluster of computed) {
-    activeClusterIds.add(cluster.id);
-    const { score, breakdown } = computePriorityScore(cluster.incidents, sensitiveZones, nowMs);
-    const isDemoCluster = cluster.incidentIds.every((id) => demoById.get(id) ?? false);
-    const createdIso = new Date(cluster.oldestCreatedAtMs).toISOString();
+  if (computed.length > 0) {
+    const ids: string[] = [];
+    const cityCodes: string[] = [];
+    const h3Indices: string[] = [];
+    const categories: string[] = [];
+    const centerLats: number[] = [];
+    const centerLngs: number[] = [];
+    const boundaries: string[] = [];
+    const corrobCounts: number[] = [];
+    const priorityScores: number[] = [];
+    const breakdowns: string[] = [];
+    const statuses: string[] = [];
+    const demoFlags: boolean[] = [];
+    const createdIsos: string[] = [];
+    const updatedIsos: string[] = [];
+    const incUpdateIds: string[] = [];
+    const incUpdateClusterIds: string[] = [];
+
+    for (const cluster of computed) {
+      activeClusterIds.add(cluster.id);
+      const { score, breakdown } = computePriorityScore(cluster.incidents, sensitiveZones, nowMs);
+      const isDemoCluster = cluster.incidentIds.every((id) => demoById.get(id) ?? false);
+      const createdIso = new Date(cluster.oldestCreatedAtMs).toISOString();
+
+      ids.push(cluster.id);
+      cityCodes.push(cluster.cityCode);
+      h3Indices.push(cluster.h3Index);
+      categories.push(cluster.category);
+      centerLats.push(cluster.centerLat);
+      centerLngs.push(cluster.centerLng);
+      boundaries.push(JSON.stringify(cluster.boundaryPolygon));
+      corrobCounts.push(cluster.corroborationCount);
+      priorityScores.push(score);
+      breakdowns.push(JSON.stringify(breakdown));
+      statuses.push(cluster.status);
+      demoFlags.push(isDemoCluster);
+      createdIsos.push(createdIso);
+      updatedIsos.push(nowIso);
+
+      for (const incidentId of cluster.incidentIds) {
+        incUpdateIds.push(incidentId);
+        incUpdateClusterIds.push(cluster.id);
+      }
+
+      clusterDtos.push({
+        id: cluster.id,
+        cityCode: cluster.cityCode,
+        h3Index: cluster.h3Index,
+        category: cluster.category,
+        centerLat: cluster.centerLat,
+        centerLng: cluster.centerLng,
+        boundaryPolygon: cluster.boundaryPolygon,
+        incidentIds: cluster.incidentIds,
+        corroborationCount: cluster.corroborationCount,
+        priorityScore: score,
+        priorityBreakdown: breakdown,
+        status: cluster.status,
+        isDemoData: isDemoCluster,
+        createdAt: createdIso,
+        updatedAt: nowIso,
+      });
+    }
 
     await tx.query(
       `
@@ -633,10 +706,19 @@ export async function recomputeCityClustersInTx(
         id, city_code, h3_index, category, center_lat, center_lng,
         boundary_polygon_json, corroboration_count, priority_score,
         priority_breakdown_json, status, is_demo_data, created_at, updated_at
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6,
-        $7::jsonb, $8, $9,
-        $10::jsonb, $11, $12, $13, $14
+      )
+      SELECT
+        u.id, u.city_code, u.h3_index, u.category, u.center_lat, u.center_lng,
+        u.boundary_polygon_json::jsonb, u.corroboration_count, u.priority_score,
+        u.priority_breakdown_json::jsonb, u.status, u.is_demo_data, u.created_at::timestamptz, u.updated_at::timestamptz
+      FROM UNNEST(
+        $1::text[], $2::text[], $3::text[], $4::text[], $5::double precision[], $6::double precision[],
+        $7::text[], $8::integer[], $9::double precision[],
+        $10::text[], $11::text[], $12::boolean[], $13::text[], $14::text[]
+      ) AS u(
+        id, city_code, h3_index, category, center_lat, center_lng,
+        boundary_polygon_json, corroboration_count, priority_score,
+        priority_breakdown_json, status, is_demo_data, created_at, updated_at
       )
       ON CONFLICT (id) DO UPDATE SET
         h3_index = EXCLUDED.h3_index,
@@ -652,50 +734,37 @@ export async function recomputeCityClustersInTx(
         updated_at = EXCLUDED.updated_at
       `,
       [
-        cluster.id,
-        cluster.cityCode,
-        cluster.h3Index,
-        cluster.category,
-        cluster.centerLat,
-        cluster.centerLng,
-        JSON.stringify(cluster.boundaryPolygon),
-        cluster.corroborationCount,
-        score,
-        JSON.stringify(breakdown),
-        cluster.status,
-        isDemoCluster,
-        createdIso,
-        nowIso,
+        ids,
+        cityCodes,
+        h3Indices,
+        categories,
+        centerLats,
+        centerLngs,
+        boundaries,
+        corrobCounts,
+        priorityScores,
+        breakdowns,
+        statuses,
+        demoFlags,
+        createdIsos,
+        updatedIsos,
       ]
     );
 
-    for (const incidentId of cluster.incidentIds) {
-      await tx.query(`UPDATE incidents SET cluster_id = $1 WHERE id = $2`, [
-        cluster.id,
-        incidentId,
-      ]);
+    if (incUpdateIds.length > 0) {
+      await tx.query(
+        `
+        UPDATE incidents AS i
+        SET cluster_id = v.cluster_id
+        FROM UNNEST($1::text[], $2::text[]) AS v(id, cluster_id)
+        WHERE i.id = v.id
+        `,
+        [incUpdateIds, incUpdateClusterIds]
+      );
     }
-
-    clusterDtos.push({
-      id: cluster.id,
-      cityCode: cluster.cityCode,
-      h3Index: cluster.h3Index,
-      category: cluster.category,
-      centerLat: cluster.centerLat,
-      centerLng: cluster.centerLng,
-      boundaryPolygon: cluster.boundaryPolygon,
-      incidentIds: cluster.incidentIds,
-      corroborationCount: cluster.corroborationCount,
-      priorityScore: score,
-      priorityBreakdown: breakdown,
-      status: cluster.status,
-      isDemoData: isDemoCluster,
-      createdAt: createdIso,
-      updatedAt: nowIso,
-    });
   }
 
-  // Handle clusters no longer containing unresolved incidents
+  // Handle clusters no longer containing unresolved incidents (batched)
   const existingClustersRes = await tx.query<{ id: string }>(
     `SELECT id FROM incident_clusters WHERE city_code = $1`,
     [cityCode]
@@ -704,25 +773,37 @@ export async function recomputeCityClustersInTx(
     resolvedRows.map((r) => r.cluster_id).filter((id): id is string => Boolean(id))
   );
 
+  const staleToResolve: string[] = [];
+  const staleToDelete: string[] = [];
   for (const row of existingClustersRes.rows) {
     if (activeClusterIds.has(row.id)) continue;
     if (resolvedReferencedClusterIds.has(row.id)) {
-      const { breakdown } = computePriorityScore([], sensitiveZones, nowMs);
-      await tx.query(
-        `
-        UPDATE incident_clusters
-        SET status = 'resolved',
-            corroboration_count = 0,
-            priority_score = 0,
-            priority_breakdown_json = $2::jsonb,
-            updated_at = $3
-        WHERE id = $1
-        `,
-        [row.id, JSON.stringify(breakdown), nowIso]
-      );
+      staleToResolve.push(row.id);
     } else {
-      await tx.query(`DELETE FROM incident_clusters WHERE id = $1`, [row.id]);
+      staleToDelete.push(row.id);
     }
+  }
+
+  if (staleToResolve.length > 0) {
+    const { breakdown } = computePriorityScore([], sensitiveZones, nowMs);
+    await tx.query(
+      `
+      UPDATE incident_clusters
+      SET status = 'resolved',
+          corroboration_count = 0,
+          priority_score = 0,
+          priority_breakdown_json = $2::jsonb,
+          updated_at = $3
+      WHERE id = ANY($1::text[])
+      `,
+      [staleToResolve, JSON.stringify(breakdown), nowIso]
+    );
+  }
+
+  if (staleToDelete.length > 0) {
+    await tx.query(`DELETE FROM incident_clusters WHERE id = ANY($1::text[])`, [
+      staleToDelete,
+    ]);
   }
 
   return clusterDtos;
@@ -1017,48 +1098,54 @@ export async function getMunicipalState(
 ): Promise<MunicipalStateDto> {
   const filterCity = cityCode && cityCode !== 'ALL' ? cityCode : null;
 
-  const locationsRes = filterCity
-    ? await db.query<LocationRow>(
-        `SELECT * FROM locations WHERE city_code = $1 ORDER BY area_type ASC, id ASC`,
-        [filterCity]
-      )
-    : await db.query<LocationRow>(`SELECT * FROM locations ORDER BY city_code ASC, area_type ASC, id ASC`);
-
-  const incidentsRes = filterCity
-    ? await db.query<IncidentRow>(
-        `SELECT * FROM incidents WHERE city_code = $1 ORDER BY created_at DESC`,
-        [filterCity]
-      )
-    : await db.query<IncidentRow>(`SELECT * FROM incidents ORDER BY created_at DESC`);
-
-  const clustersRes = filterCity
-    ? await db.query<ClusterRow>(
-        `SELECT * FROM incident_clusters WHERE city_code = $1 ORDER BY priority_score DESC, created_at ASC`,
-        [filterCity]
-      )
-    : await db.query<ClusterRow>(
-        `SELECT * FROM incident_clusters ORDER BY priority_score DESC, created_at ASC`
-      );
-
-  const vehiclesRes = filterCity
-    ? await db.query<VehicleRow>(
-        `SELECT * FROM vehicles WHERE city_code = $1 ORDER BY code ASC`,
-        [filterCity]
-      )
-    : await db.query<VehicleRow>(`SELECT * FROM vehicles ORDER BY city_code ASC, code ASC`);
-
-  const dispatchRes = filterCity
-    ? await db.query<DispatchRunRow>(
-        `SELECT * FROM dispatch_runs WHERE city_code = $1 OR city_code = 'ALL' ORDER BY created_at DESC LIMIT 1`,
-        [filterCity]
-      )
-    : await db.query<DispatchRunRow>(
-        `SELECT * FROM dispatch_runs ORDER BY created_at DESC LIMIT 1`
-      );
-
-  const auditRes = await db.query<AuditLogRow>(
-    `SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100`
-  );
+  const [
+    locationsRes,
+    incidentsRes,
+    clustersRes,
+    vehiclesRes,
+    dispatchRes,
+    auditRes,
+  ] = await Promise.all([
+    filterCity
+      ? db.query<LocationRow>(
+          `SELECT * FROM locations WHERE city_code = $1 ORDER BY area_type ASC, id ASC`,
+          [filterCity]
+        )
+      : db.query<LocationRow>(
+          `SELECT * FROM locations ORDER BY city_code ASC, area_type ASC, id ASC`
+        ),
+    filterCity
+      ? db.query<IncidentRow>(
+          `SELECT ${INCIDENT_SUMMARY_SELECT} FROM incidents WHERE city_code = $1 ORDER BY created_at DESC`,
+          [filterCity]
+        )
+      : db.query<IncidentRow>(
+          `SELECT ${INCIDENT_SUMMARY_SELECT} FROM incidents ORDER BY created_at DESC`
+        ),
+    filterCity
+      ? db.query<ClusterRow>(
+          `SELECT * FROM incident_clusters WHERE city_code = $1 ORDER BY priority_score DESC, created_at ASC`,
+          [filterCity]
+        )
+      : db.query<ClusterRow>(
+          `SELECT * FROM incident_clusters ORDER BY priority_score DESC, created_at ASC`
+        ),
+    filterCity
+      ? db.query<VehicleRow>(
+          `SELECT * FROM vehicles WHERE city_code = $1 ORDER BY code ASC`,
+          [filterCity]
+        )
+      : db.query<VehicleRow>(`SELECT * FROM vehicles ORDER BY city_code ASC, code ASC`),
+    filterCity
+      ? db.query<DispatchRunRow>(
+          `SELECT * FROM dispatch_runs WHERE city_code = $1 OR city_code = 'ALL' ORDER BY created_at DESC LIMIT 1`,
+          [filterCity]
+        )
+      : db.query<DispatchRunRow>(
+          `SELECT * FROM dispatch_runs ORDER BY created_at DESC LIMIT 1`
+        ),
+    db.query<AuditLogRow>(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100`),
+  ]);
 
   const incidents = incidentsRes.rows.map(mapIncidentRowToDto);
   const incidentIdsByCluster = new Map<string, string[]>();
@@ -1485,30 +1572,30 @@ export async function optimizeAndPersistDispatch(
 }> {
   const filterCity = cityCode === 'ALL' ? null : cityCode;
 
-  const clustersRes = filterCity
-    ? await db.query<ClusterRow>(
-        `SELECT * FROM incident_clusters WHERE city_code = $1 AND status != 'resolved' ORDER BY priority_score DESC`,
-        [filterCity]
-      )
-    : await db.query<ClusterRow>(
-        `SELECT * FROM incident_clusters WHERE status != 'resolved' ORDER BY priority_score DESC`
-      );
-
-  const incidentsRes = filterCity
-    ? await db.query<IncidentRow>(
-        `SELECT * FROM incidents WHERE city_code = $1 AND status != 'resolved' ORDER BY created_at ASC`,
-        [filterCity]
-      )
-    : await db.query<IncidentRow>(
-        `SELECT * FROM incidents WHERE status != 'resolved' ORDER BY created_at ASC`
-      );
-
-  const vehiclesRes = filterCity
-    ? await db.query<VehicleRow>(
-        `SELECT * FROM vehicles WHERE city_code = $1 ORDER BY code ASC`,
-        [filterCity]
-      )
-    : await db.query<VehicleRow>(`SELECT * FROM vehicles ORDER BY city_code ASC, code ASC`);
+  const [clustersRes, incidentsRes, vehiclesRes] = await Promise.all([
+    filterCity
+      ? db.query<ClusterRow>(
+          `SELECT * FROM incident_clusters WHERE city_code = $1 AND status != 'resolved' ORDER BY priority_score DESC`,
+          [filterCity]
+        )
+      : db.query<ClusterRow>(
+          `SELECT * FROM incident_clusters WHERE status != 'resolved' ORDER BY priority_score DESC`
+        ),
+    filterCity
+      ? db.query<IncidentRow>(
+          `SELECT ${INCIDENT_SUMMARY_SELECT} FROM incidents WHERE city_code = $1 AND status != 'resolved' ORDER BY created_at ASC`,
+          [filterCity]
+        )
+      : db.query<IncidentRow>(
+          `SELECT ${INCIDENT_SUMMARY_SELECT} FROM incidents WHERE status != 'resolved' ORDER BY created_at ASC`
+        ),
+    filterCity
+      ? db.query<VehicleRow>(
+          `SELECT * FROM vehicles WHERE city_code = $1 ORDER BY code ASC`,
+          [filterCity]
+        )
+      : db.query<VehicleRow>(`SELECT * FROM vehicles ORDER BY city_code ASC, code ASC`),
+  ]);
 
   const incidentsByCluster = new Map<string, IncidentInput[]>();
   for (const row of incidentsRes.rows) {
@@ -1585,13 +1672,7 @@ export async function optimizeAndPersistDispatch(
     status: v.status,
   }));
 
-  const waypoints = [
-    ...engineVehicles.map((v) => ({ lat: v.depotLat, lng: v.depotLng })),
-    ...engineClusters.map((c) => ({ lat: c.centerLat, lng: c.centerLng })),
-  ];
-
-  const matrix = await getDistanceMatrixAndRoutes(waypoints);
-  const plan = solveDispatch(engineClusters, engineVehicles, matrix, { cityCode });
+  const plan = await solveDispatchAsync(engineClusters, engineVehicles, { cityCode });
 
   const dispatchedClusterIds = Array.from(
     new Set(plan.routes.flatMap((r) => r.stops.map((s) => s.clusterId)))
@@ -1693,6 +1774,119 @@ export async function optimizeAndPersistDispatch(
     plan,
     dispatchedClusterIds,
   };
+}
+
+export async function simulateDispatchForCity(
+  db: DbClient,
+  cityCode: CityCode | 'ALL',
+  scenario: WhatIfScenarioInput
+): Promise<WhatIfSimulationResult> {
+  const filterCity = cityCode === 'ALL' ? null : cityCode;
+
+  const [clustersRes, incidentsRes, vehiclesRes] = await Promise.all([
+    filterCity
+      ? db.query<ClusterRow>(
+          `SELECT * FROM incident_clusters WHERE city_code = $1 AND status != 'resolved' ORDER BY priority_score DESC`,
+          [filterCity]
+        )
+      : db.query<ClusterRow>(
+          `SELECT * FROM incident_clusters WHERE status != 'resolved' ORDER BY priority_score DESC`
+        ),
+    filterCity
+      ? db.query<IncidentRow>(
+          `SELECT ${INCIDENT_SUMMARY_SELECT} FROM incidents WHERE city_code = $1 AND status != 'resolved' ORDER BY created_at ASC`,
+          [filterCity]
+        )
+      : db.query<IncidentRow>(
+          `SELECT ${INCIDENT_SUMMARY_SELECT} FROM incidents WHERE status != 'resolved' ORDER BY created_at ASC`
+        ),
+    filterCity
+      ? db.query<VehicleRow>(
+          `SELECT * FROM vehicles WHERE city_code = $1 ORDER BY code ASC`,
+          [filterCity]
+        )
+      : db.query<VehicleRow>(`SELECT * FROM vehicles ORDER BY city_code ASC, code ASC`),
+  ]);
+
+  const incidentsByCluster = new Map<string, IncidentInput[]>();
+  for (const row of incidentsRes.rows) {
+    if (!row.cluster_id) continue;
+    const list = incidentsByCluster.get(row.cluster_id) ?? [];
+    list.push(toIncidentInput(row));
+    incidentsByCluster.set(row.cluster_id, list);
+  }
+
+  const severityOrder: Record<SeverityLevel, number> = {
+    low: 1,
+    medium: 2,
+    high: 3,
+    critical: 4,
+  };
+
+  const engineClusters: ClusterResult[] = clustersRes.rows.map((row) => {
+    const members = incidentsByCluster.get(row.id) ?? [];
+    let maxSeverity: SeverityLevel = 'medium';
+    for (const m of members) {
+      if (severityOrder[m.severity] > severityOrder[maxSeverity]) {
+        maxSeverity = m.severity;
+      }
+    }
+    const oldestCreatedAtMs =
+      members.length > 0
+        ? Math.min(...members.map((m) => m.createdAtMs))
+        : new Date(toIsoTimestamp(row.created_at)).getTime();
+    const newestCreatedAtMs =
+      members.length > 0
+        ? Math.max(...members.map((m) => m.createdAtMs))
+        : oldestCreatedAtMs;
+
+    return {
+      id: row.id,
+      cityCode: row.city_code,
+      category: row.category,
+      h3Index: row.h3_index,
+      h3Cells: Array.from(
+        new Set(members.map((m) => m.h3Index ?? row.h3_index).concat([row.h3_index]))
+      ),
+      centerLat: Number(row.center_lat),
+      centerLng: Number(row.center_lng),
+      boundaryPolygon: parseJsonColumn<[number, number][][]>(row.boundary_polygon_json, []),
+      incidentIds: members.map((m) => m.id),
+      incidents: members,
+      corroborationCount: Number(row.corroboration_count),
+      oldestCreatedAtMs,
+      newestCreatedAtMs,
+      maxSeverity,
+      status: row.status,
+      priorityScore: Number(row.priority_score),
+      priorityBreakdown: parseJsonColumn<PriorityBreakdown>(row.priority_breakdown_json, {
+        severityPoints: 0,
+        corroborationPoints: 0,
+        sensitiveZonePoints: 0,
+        ageEscalationPoints: 0,
+        totalScore: Number(row.priority_score),
+        nearestSensitiveZone: null,
+        factors: [],
+      }),
+    };
+  });
+
+  const engineVehicles: VehicleSpec[] = vehiclesRes.rows.map((v) => ({
+    id: v.id,
+    code: v.code,
+    name: v.name,
+    cityCode: v.city_code,
+    vehicleType: v.vehicle_type,
+    capabilities: parseJsonColumn<CivicCategory[]>(v.capabilities_json, []),
+    capacityUnits: Number(v.capacity_units),
+    depotLat: Number(v.depot_lat),
+    depotLng: Number(v.depot_lng),
+    status: v.status,
+  }));
+
+  return simulateWhatIfDispatch(engineClusters, engineVehicles, scenario, undefined, {
+    cityCode,
+  });
 }
 
 export async function resetDemoDispatch(

@@ -246,12 +246,24 @@ test.describe('Citizen PWA (/report)', () => {
     });
 
     await context.setOffline(false);
-    await page.getByRole('button', { name: 'अभी भेजें' }).click();
+    // In Chromium, restoring connectivity may auto-trigger the `online` flush;
+    // only click manual retry if the draft hasn't already transitioned to needs_edit.
+    await page.waitForTimeout(300);
+    if (postAttempts === 0) {
+      await page.getByRole('button', { name: 'अभी भेजें' }).click();
+    }
 
     await expect(page.getByTestId('offline-drafts-section')).toContainText('सुधार ज़रूरी है');
     await expect(page.getByTestId('offline-drafts-section')).toContainText(
       'Mocked 400 validation error'
     );
+    expect(postAttempts).toBe(1);
+
+    // Triggering another online event must NOT auto-retry a needs_edit draft
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await page.waitForTimeout(300);
     expect(postAttempts).toBe(1);
 
     // Clean up draft

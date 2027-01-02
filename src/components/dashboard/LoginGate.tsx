@@ -16,6 +16,7 @@ export function LoginGate({ onSuccess }: LoginGateProps) {
   const [error, setError] = useState<string | null>(null);
 
   const submitCredentials = async (user: string, pass: string) => {
+    if (loading) return;
     setError(null);
     setLoading(true);
     try {

@@ -3,8 +3,8 @@ import { subscribeSse, SseEvent } from '@/lib/sse-bus';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
-const HEARTBEAT_INTERVAL_MS = 10_000;
-const MAX_STREAM_LIFETIME_MS = 20_000;
+const HEARTBEAT_INTERVAL_MS = 8_000;
+const MAX_STREAM_LIFETIME_MS = 18_000;
 
 function encodeSseFrame(eventName: string, data: unknown): Uint8Array {
   const encoder = new TextEncoder();
@@ -83,8 +83,14 @@ export async function GET(request: Request): Promise<Response> {
         );
       }, HEARTBEAT_INTERVAL_MS);
 
-      // Gracefully end before serverless HTTP/2 idle/max-duration kills cause ERR_HTTP2_PING_FAILED
+      // Gracefully notify client and rotate before serverless HTTP/2 idle/max-duration kills cause ERR_HTTP2_PING_FAILED
       maxLifetimeTimer = setTimeout(() => {
+        safeEnqueue(
+          encodeSseFrame('rotate', {
+            timestamp: new Date().toISOString(),
+            retryMs: 1000,
+          })
+        );
         cleanup();
       }, MAX_STREAM_LIFETIME_MS);
 
